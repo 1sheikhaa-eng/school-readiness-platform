@@ -1,0 +1,23 @@
+// يبني ملف معايير اختباري برموز TEST وهمية صراحة لاختبار مسار الاستيراد
+import ExcelJS from "exceljs";
+const out = process.argv[2];
+const bad = process.argv[3] === "bad";
+const cols = ["level","key","parent_key","official_code","official_text","source_page","provenance","is_critical","official_weight","official_weight_source","applies_to_stages","verification_tools","potential_evidence","judgment_criteria","verification_note"];
+const wb = new ExcelJS.Workbook();
+const n = wb.addWorksheet("nodes");
+n.addRow(cols);
+const row = (o) => n.addRow(cols.map((c) => o[c] ?? null));
+row({ level: "domain", key: "D1", official_code: "TEST-D1", official_text: "مجال اختبار: التعليم والتعلم", source_page: "1" });
+row({ level: "standard", key: "S1", parent_key: "D1", official_code: "TEST-S1", official_text: "معيار اختبار: الممارسات التدريسية", source_page: "2" });
+row({ level: "indicator", key: "I1", parent_key: "S1", official_code: "TEST-I1", official_text: "مؤشر اختبار: تنمية مهارات التفكير العليا لدى الطلبة", source_page: bad ? null : "3" });
+row({ level: "indicator", key: "I2", parent_key: "S1", official_text: "مؤشر اختبار بلا رمز", source_page: "3" });
+row({ level: "domain", key: "D2", official_code: "TEST-D2", official_text: "مجال اختبار: البيئة المدرسية", source_page: "5" });
+row({ level: "standard", key: "S2", parent_key: "D2", official_code: "TEST-S2", official_text: "معيار اختبار: الأمن والسلامة", source_page: "5" });
+row({ level: "indicator", key: "I3", parent_key: "S2", official_code: "TEST-I3", official_text: "مؤشر اختبار: خطط الإخلاء والسلامة", source_page: "6", is_critical: "نعم" });
+const r = wb.addWorksheet("requirements");
+r.addRow(["indicator_key","description","dimension","provenance","source_page","internal_weight"]);
+r.addRow(["I1","خطة معتمدة للبرنامج","planning","platform_suggested",null,1]);
+r.addRow(["I1","توثيق التنفيذ في الصفوف","implementation","platform_suggested",null,1]);
+r.addRow(["I1","قياس قبلي وبعدي للمهارات","impact","platform_suggested",null,2]);
+r.addRow(["I3","خطة إخلاء معتمدة","compliance","platform_suggested",null,1]);
+await wb.xlsx.writeFile(out);

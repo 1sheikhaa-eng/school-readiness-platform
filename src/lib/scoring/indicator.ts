@@ -12,6 +12,8 @@ import {
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const clamp = (n: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, n));
 
+const PART_LABELS: Record<string, string> = { completeness: "الاكتمال", quality: "الجودة", practice: "الممارسة", impact: "الأثر" };
+
 const SUPPORTING_CLASSES = new Set(["primary_strong", "supporting", "partially_accepted"]);
 
 /** جودة شاهد واحد (0..100) أو null إن لم يُقيَّم عدد كاف من المعايير */
@@ -213,7 +215,7 @@ export function scoreIndicator(
     value: wKnown === 0 ? null : readinessValue,
     numerator: round1(rNum),
     denominator: round1(wSum * 100) / 100,
-    formula: parts.map(([k, , wt]) => `${wt}×${k}`).join(" + ") + " ÷ Σالأوزان (المفقود = 0)",
+    formula: parts.map(([k, , wt]) => `${wt}×${PART_LABELS[k]}`).join(" + ") + " ÷ مجموع الأوزان (المكوّن المفقود = 0)",
     coverage: round1((wKnown / wSum) * 100),
     capped,
     capReason,

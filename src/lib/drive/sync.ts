@@ -172,7 +172,8 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
       }
     }
     await db.from("documents").update({ status, status_detail: detail }).eq("id", d.id);
-    status === "deleted" ? summary.removed++ : summary.inaccessible++;
+    if (status === "deleted") summary.removed++;
+    else summary.inaccessible++;
     const { count } = await db.from("evidence_links").select("id", { count: "exact", head: true }).eq("document_id", d.id).eq("status", "approved");
     if (count) {
       await db.from("evidence_links").update({ needs_rereview: true }).eq("document_id", d.id);
