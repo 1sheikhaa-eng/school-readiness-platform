@@ -1,0 +1,326 @@
+import "server-only";
+import type { drive_v3 } from "googleapis";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { findDuplicates } from "../text/dedupe";
+import { detectLanguage, normalizeText, sha256, simhash } from "../text/normalize";
+import { GOOGLE_FOLDER, parseBuffer, planExtraction } from "./extract";
+import { driveForRefreshToken, httpStatus } from "./google";
+
+const FILE_FIELDS = "id,name,mimeType,md5Checksum,modifiedTime,createdTime,size,webViewLink,trashed";
+const MAX_FILES_PER_ROOT = 5000;
+const MAX_BYTES = 30 * 1024 * 1024;
+
+interface Listed {
+  id: string;
+  name: string;
+  mimeType: string;
+  md5: string | null;
+  modifiedTime: string | null;
+  createdTime: string | null;
+  size: number | null;
+  webViewLink: string | null;
+  path: string;
+}
+
+async function listRecursive(drive: drive_v3.Drive, rootId: string): Promise<Listed[]> {
+  const out: Listed[] = [];
+  const queue: { id: string; path: string }[] = [{ id: rootId, path: "" }];
+  const visited = new Set<string>();
+  while (queue.length) {
+    const { id, path } = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    let pageToken: string | undefined;
+    do {
+      const res = await drive.files.list({
+        q: `'${id}' in parents and trashed = false`,
+        fields: `nextPageToken, files(${FILE_FIELDS})`,
+        pageSize: 1000,
+        pageToken,
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+      });
+      for (const f of res.data.files ?? []) {
+        if (f.mimeType === GOOGLE_FOLDER) {
+          queue.push({ id: f.id!, path: path ? `${path}/${f.name}` : f.name! });
+          continue;
+        }
+        out.push({
+          id: f.id!,
+          name: f.name ?? "",
+          mimeType: f.mimeType ?? "",
+          md5: f.md5Checksum ?? null,
+          modifiedTime: f.modifiedTime ?? null,
+          createdTime: f.createdTime ?? null,
+          size: f.size ? Number(f.size) : null,
+          webViewLink: f.webViewLink ?? null,
+          path,
+        });
+        if (out.length >= MAX_FILES_PER_ROOT) return out;
+      }
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken);
+  }
+  return out;
+}
+
+async function alert(db: SupabaseClient, a: { kind: string; school_id: string | null; document_id?: string; node_id?: string; message: string; action_required: string; dedupe_key: string }) {
+  await db.from("alerts").upsert({ ...a, status: "open" }, { onConflict: "dedupe_key", ignoreDuplicates: true });
+}
+
+/** مزامنة تفاضلية لمجلد جذر: إضافات وتعديلات وحذف وانقطاع وصول */
+export async function syncRoot(db: SupabaseClient, rootId: string) {
+  const { data: root, error } = await db
+    .from("drive_roots")
+    .select("id, folder_id, school_id, connection:drive_connections(refresh_token_enc, revoked_at)")
+    .eq("id", rootId)
+    .single();
+  if (error || !root) throw new Error(`مجلد غير موجود: ${error?.message}`);
+  const conn = root.connection as unknown as { refresh_token_enc: string; revoked_at: string | null };
+  if (conn.revoked_at) throw new Error("تم إلغاء ربط حساب Google لهذا المجلد");
+  const drive = driveForRefreshToken(conn.refresh_token_enc);
+
+  const summary = { listed: 0, added: 0, modified: 0, removed: 0, inaccessible: 0, at: new Date().toISOString(), error: null as string | null };
+  let listed: Listed[];
+  try {
+    const meta = await drive.files.get({ fileId: root.folder_id, fields: "id,name", supportsAllDrives: true });
+    await db.from("drive_roots").update({ folder_name: meta.data.name }).eq("id", root.id);
+    listed = await listRecursive(drive, root.folder_id);
+  } catch (e) {
+    summary.error = `تعذر الوصول إلى المجلد (HTTP ${httpStatus(e) ?? "?"})`;
+    await db.from("drive_roots").update({ last_sync_summary: summary, last_synced_at: summary.at }).eq("id", root.id);
+    await alert(db, {
+      kind: "root_inaccessible",
+      school_id: root.school_id,
+      message: `تعذر الوصول إلى مجلد الشواهد ${root.folder_id}`,
+      action_required: "التحقق من مشاركة المجلد مع الحساب المرتبط أو إعادة الربط",
+      dedupe_key: `root_inaccessible:${root.id}:${summary.at.slice(0, 10)}`,
+    });
+    return summary;
+  }
+  summary.listed = listed.length;
+
+  const { data: existing } = await db
+    .from("documents")
+    .select("id, drive_file_id, drive_md5, drive_modified_at, status")
+    .eq("root_id", root.id);
+  const byFile = new Map((existing ?? []).map((d) => [d.drive_file_id as string, d]));
+  const seen = new Set<string>();
+  const now = new Date().toISOString();
+
+  for (const f of listed) {
+    seen.add(f.id);
+    const plan = planExtraction(f.mimeType);
+    const tooBig = f.size !== null && f.size > MAX_BYTES;
+    const initialStatus = tooBig ? "unsupported" : plan.kind === "unsupported" ? "unsupported" : plan.kind === "ocr" ? "needs_ocr" : "pending_extraction";
+    const detail = tooBig ? "حجم الملف يتجاوز 30MB" : plan.kind === "unsupported" ? plan.reason : plan.kind === "ocr" ? "صورة: تحتاج تعرفا ضوئيا (المرحلة الثالثة)" : null;
+    const base = {
+      name: f.name,
+      mime_type: f.mimeType,
+      folder_path: f.path,
+      web_view_link: f.webViewLink,
+      size_bytes: f.size,
+      drive_created_at: f.createdTime,
+      last_seen_at: now,
+    };
+    const prev = byFile.get(f.id);
+    if (!prev) {
+      await db.from("documents").insert({
+        ...base,
+        root_id: root.id,
+        school_id: root.school_id,
+        drive_file_id: f.id,
+        drive_md5: f.md5,
+        drive_modified_at: f.modifiedTime,
+        status: initialStatus,
+        status_detail: detail,
+      });
+      summary.added++;
+      continue;
+    }
+    const changed =
+      (f.md5 && f.md5 !== prev.drive_md5) ||
+      (!f.md5 && f.modifiedTime && prev.drive_modified_at && Date.parse(f.modifiedTime) > Date.parse(prev.drive_modified_at as string));
+    const revived = ["deleted", "inaccessible"].includes(prev.status as string);
+    if (changed || revived) {
+      summary.modified++;
+      await db
+        .from("documents")
+        .update({ ...base, drive_md5: f.md5, drive_modified_at: f.modifiedTime, status: initialStatus, status_detail: detail })
+        .eq("id", prev.id);
+    } else {
+      await db.from("documents").update(base).eq("id", prev.id);
+    }
+  }
+
+  // ملفات لم تعد ظاهرة: نميز بين الحذف وانقطاع الوصول
+  for (const d of existing ?? []) {
+    if (seen.has(d.drive_file_id as string) || ["deleted", "inaccessible"].includes(d.status as string)) continue;
+    let status: "deleted" | "inaccessible" = "deleted";
+    let detail = "حُذف أو نُقل خارج مجلد الشواهد";
+    try {
+      const g = await drive.files.get({ fileId: d.drive_file_id as string, fields: "id,trashed", supportsAllDrives: true });
+      detail = g.data.trashed ? "نُقل إلى سلة المهملات" : "نُقل خارج مجلد الشواهد المعتمد";
+    } catch (e) {
+      const code = httpStatus(e);
+      if (code === 403) {
+        status = "inaccessible";
+        detail = "سُحبت صلاحية الوصول: الملف غير قابل للتحقق";
+      } else if (code !== 404) {
+        status = "inaccessible";
+        detail = `تعذر التحقق من الملف (HTTP ${code ?? "?"})`;
+      }
+    }
+    await db.from("documents").update({ status, status_detail: detail }).eq("id", d.id);
+    status === "deleted" ? summary.removed++ : summary.inaccessible++;
+    const { count } = await db.from("evidence_links").select("id", { count: "exact", head: true }).eq("document_id", d.id).eq("status", "approved");
+    if (count) {
+      await db.from("evidence_links").update({ needs_rereview: true }).eq("document_id", d.id);
+      await alert(db, {
+        kind: "evidence_source_lost",
+        school_id: root.school_id,
+        document_id: d.id as string,
+        message: `وثيقة مرتبطة بـ ${count} شاهد معتمد: ${detail}`,
+        action_required: "استعادة الوثيقة أو استبدال الشاهد وإعادة تقويم المؤشرات المتأثرة",
+        dedupe_key: `evidence_source_lost:${d.id}:${status}`,
+      });
+    }
+  }
+
+  await db.from("drive_roots").update({ last_synced_at: summary.at, last_sync_summary: summary }).eq("id", root.id);
+  return summary;
+}
+
+/** معالجة دفعة من الملفات المعلقة: تنزيل واستخراج وإنشاء نسخة جديدة */
+export async function processPending(db: SupabaseClient, limit = 10) {
+  const { data: docs } = await db
+    .from("documents")
+    .select("id, school_id, drive_file_id, name, mime_type, current_version_id, root:drive_roots(connection:drive_connections(refresh_token_enc))")
+    .eq("status", "pending_extraction")
+    .order("first_seen_at")
+    .limit(limit);
+  const results: { id: string; status: string }[] = [];
+  const touchedSchools = new Set<string | null>();
+
+  for (const d of docs ?? []) {
+    const enc = (d.root as unknown as { connection: { refresh_token_enc: string } }).connection.refresh_token_enc;
+    const drive = driveForRefreshToken(enc);
+    const plan = planExtraction(d.mime_type as string);
+    try {
+      let buf: Buffer;
+      let parser: "pdf" | "docx" | "xlsx" | "text";
+      if (plan.kind === "export") {
+        const r = await drive.files.export({ fileId: d.drive_file_id as string, mimeType: plan.exportMime }, { responseType: "arraybuffer" });
+        buf = Buffer.from(r.data as ArrayBuffer);
+        parser = plan.parser;
+      } else if (plan.kind === "download") {
+        const r = await drive.files.get({ fileId: d.drive_file_id as string, alt: "media", supportsAllDrives: true }, { responseType: "arraybuffer" });
+        buf = Buffer.from(r.data as ArrayBuffer);
+        parser = plan.parser;
+      } else {
+        await db.from("documents").update({ status: plan.kind === "ocr" ? "needs_ocr" : "unsupported" }).eq("id", d.id);
+        continue;
+      }
+      const meta = await drive.files.get({ fileId: d.drive_file_id as string, fields: "md5Checksum,modifiedTime", supportsAllDrives: true });
+      const ex = await parseBuffer(parser, buf, `${plan.kind}:${parser}`);
+      const full = ex.pages.join("\n\n");
+      const norm = normalizeText(full);
+      const wordCount = norm ? norm.split(" ").length : 0;
+      const { data: ver, error: vErr } = await db
+        .from("document_versions")
+        .insert({
+          document_id: d.id,
+          drive_modified_at: meta.data.modifiedTime,
+          drive_md5: meta.data.md5Checksum ?? null,
+          content_hash: sha256(norm),
+          simhash: simhash(full),
+          page_texts: ex.pages,
+          page_count: ex.pages.length,
+          word_count: wordCount,
+          language: detectLanguage(full),
+          extraction_method: ex.method,
+          extraction_confidence: ex.confidence,
+          search_text: norm.slice(0, 500_000),
+        })
+        .select("id")
+        .single();
+      if (vErr) throw vErr;
+      const status = ex.needsOcr || wordCount === 0 ? "needs_ocr" : "extracted";
+      await db
+        .from("documents")
+        .update({
+          current_version_id: ver.id,
+          status,
+          status_detail: status === "needs_ocr" ? "لا يوجد نص قابل للاستخراج في أغلب الصفحات (ممسوح ضوئيا غالبا)" : null,
+        })
+        .eq("id", d.id);
+
+      // تعديل وثيقة بُني عليها حكم: لا نستبدل بصمت
+      if (d.current_version_id) {
+        const { data: linked } = await db
+          .from("evidence_links")
+          .select("id, node_id")
+          .eq("document_id", d.id)
+          .neq("version_id", ver.id)
+          .in("status", ["approved", "reviewed"]);
+        if (linked?.length) {
+          await db.from("evidence_links").update({ needs_rereview: true }).in("id", linked.map((l) => l.id));
+          const nodes = [...new Set(linked.map((l) => l.node_id))];
+          await db.from("assessments").update({ needs_review: true }).eq("school_id", d.school_id).in("node_id", nodes);
+          await alert(db, {
+            kind: "evidence_changed",
+            school_id: d.school_id as string | null,
+            document_id: d.id as string,
+            message: `تعدّلت الوثيقة «${d.name}» بعد اعتمادها شاهدا لـ ${nodes.length} مؤشر`,
+            action_required: "مراجعة النسخة الجديدة ومقارنتها بالسابقة، ثم إعادة اعتماد الشاهد أو رفضه",
+            dedupe_key: `evidence_changed:${d.id}:${ver.id}`,
+          });
+        }
+      }
+      touchedSchools.add(d.school_id as string | null);
+      results.push({ id: d.id as string, status });
+    } catch (e) {
+      const code = httpStatus(e);
+      const status = code === 403 || code === 404 ? "inaccessible" : "extraction_failed";
+      await db
+        .from("documents")
+        .update({ status, status_detail: `${(e as Error).message ?? "خطأ"}`.slice(0, 500) })
+        .eq("id", d.id);
+      results.push({ id: d.id as string, status });
+    }
+  }
+
+  for (const s of touchedSchools) await refreshDuplicates(db, s);
+  return results;
+}
+
+/** إعادة حساب التكرار ضمن نطاق مدرسة واحدة (لا يُقارن بين المدارس لمنع تعميم الشواهد) */
+export async function refreshDuplicates(db: SupabaseClient, schoolId: string | null) {
+  let q = db
+    .from("documents")
+    .select("id, first_seen_at, drive_md5, duplicate_of, version:document_versions!documents_current_version_fk(content_hash, simhash, word_count)")
+    .not("current_version_id", "is", null)
+    .not("status", "in", "(deleted,inaccessible)");
+  q = schoolId ? q.eq("school_id", schoolId) : q.is("school_id", null);
+  const { data } = await q;
+  const cands = (data ?? []).map((d) => {
+    const v = d.version as unknown as { content_hash: string | null; simhash: string | null; word_count: number } | null;
+    return {
+      id: d.id as string,
+      firstSeenAt: d.first_seen_at as string,
+      driveMd5: (d.drive_md5 as string) ?? null,
+      contentHash: v?.content_hash ?? null,
+      simhash: v?.simhash ?? null,
+      wordCount: v?.word_count ?? 0,
+      prev: d.duplicate_of as string | null,
+    };
+  });
+  const dups = findDuplicates(cands);
+  for (const c of cands) {
+    const dup = dups.get(c.id);
+    if ((dup?.of ?? null) !== c.prev) {
+      await db.from("documents").update({ duplicate_of: dup?.of ?? null, duplicate_kind: dup?.kind ?? null }).eq("id", c.id);
+    }
+  }
+  return dups.size;
+}

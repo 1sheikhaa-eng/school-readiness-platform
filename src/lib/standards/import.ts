@@ -234,7 +234,7 @@ export async function parseFrameworkWorkbook(buf: ArrayBuffer | Buffer): Promise
 /** قالب فارغ للتعبئة من الوثيقة الرسمية (بلا أي محتوى رسمي مفترض) */
 export async function buildTemplateWorkbook(): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.views = [{ rightToLeft: true } as ExcelJS.WorkbookView];
+  
   const n = wb.addWorksheet("nodes", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
   n.addRow([...NODE_COLUMNS]);
   n.getRow(1).font = { bold: true };
