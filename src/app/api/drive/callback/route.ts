@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser, hasRole, MANAGERS } from "@/lib/auth";
 import { encryptSecret } from "@/lib/drive/crypto";
-import { oauthClient } from "@/lib/drive/google";
+import { googleClientId, oauthClient } from "@/lib/drive/google";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export async function GET(req: NextRequest) {
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   if (!tokens.scope?.includes("drive.readonly")) return back("لم تُمنح صلاحية قراءة Drive");
   let email = "";
   if (tokens.id_token) {
-    const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: process.env.GOOGLE_CLIENT_ID });
+    const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: googleClientId() });
     email = ticket.getPayload()?.email ?? "";
   }
   const { error } = await supabaseAdmin().from("drive_connections").insert({

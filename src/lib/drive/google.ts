@@ -5,8 +5,12 @@ import { decryptSecret } from "./crypto";
 /** صلاحية قراءة فقط. لا تُطلب صلاحية كتابة في المرحلة الأولى. */
 export const DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.readonly", "openid", "email"];
 
+/** معرّف عميل OAuth عام بطبيعته (يظهر في رابط موافقة Google)؛ السر وحده يبقى في متغيرات البيئة. */
+const DEFAULT_GOOGLE_CLIENT_ID = "838117873384-os1eb7jsheqspgras93as5341ee8ece7.apps.googleusercontent.com";
+export const googleClientId = () => process.env.GOOGLE_CLIENT_ID?.trim() || DEFAULT_GOOGLE_CLIENT_ID;
+
 export function oauthClient() {
-  const id = process.env.GOOGLE_CLIENT_ID;
+  const id = googleClientId();
   const secret = process.env.GOOGLE_CLIENT_SECRET;
   const redirect = `${process.env.APP_BASE_URL}/api/drive/callback`;
   if (!id || !secret || !process.env.APP_BASE_URL) throw new Error("إعدادات Google OAuth غير مكتملة");
