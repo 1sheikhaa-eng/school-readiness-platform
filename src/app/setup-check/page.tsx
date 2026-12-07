@@ -32,7 +32,7 @@ export default async function SetupCheck() {
   const raw = (n: string) => (process.env[n] ?? "").trim();
   for (const n of ["APP_BASE_URL", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET", "GOOGLE_CLIENT_SECRET", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GOOGLE_CLIENT_ID", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]) {
     const v = raw(n);
-    if (v && v !== cleanEnv(n)) rows.push({ name: `متغير ${n}`, ok: false, note: "قيمته نص نموذجي <...> وليس قيمة حقيقية، احذفيه أو صححيه" });
+    if (v && v !== cleanEnv(n)) rows.push({ name: `متغير ${n}`, ok: null, note: "قيمة نموذجية تتجاهلها المنصة (لا تضر)" });
   }
 
   // 2) رابط المنصة
