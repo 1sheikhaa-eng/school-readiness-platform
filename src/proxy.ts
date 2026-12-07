@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabasePublicKey, supabaseUrl } from "@/lib/supabase/env";
 
-const PUBLIC = ["/login", "/auth", "/api/cron", "/setup-required"];
+const PUBLIC = ["/login", "/auth", "/api/cron", "/setup-required", "/setup-check"];
 
 export async function proxy(request: NextRequest) {
   const url = supabaseUrl();

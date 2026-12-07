@@ -7,7 +7,13 @@ export async function GET(req: Request) {
   const me = await getCurrentUser();
   if (!me || !hasRole(me, [...MANAGERS, "tech_admin"])) return new NextResponse("غير مصرح", { status: 403 });
   const state = randomBytes(24).toString("base64url");
-  const url = oauthClient().generateAuthUrl({
+  let client;
+  try {
+    client = oauthClient();
+  } catch (e) {
+    return NextResponse.redirect(new URL(`/drive?msg=${encodeURIComponent((e instanceof Error ? e.message : String(e)) + " — افتحي /setup-check")}`, req.url));
+  }
+  const url = client.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     scope: DRIVE_SCOPES,

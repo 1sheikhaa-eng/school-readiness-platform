@@ -1,12 +1,12 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 /** تشفير رموز OAuth قبل حفظها (AES-256-GCM). المفتاح في TOKEN_ENCRYPTION_KEY بصيغة base64 (32 بايت). */
-function key(): Buffer {
-  const k = process.env.TOKEN_ENCRYPTION_KEY;
-  if (!k) throw new Error("TOKEN_ENCRYPTION_KEY غير مضبوط");
+export function key(): Buffer {
+  const k = (process.env.TOKEN_ENCRYPTION_KEY ?? "").trim();
+  if (!k || k.includes("<")) throw new Error("TOKEN_ENCRYPTION_KEY غير مضبوط");
   const buf = Buffer.from(k, "base64");
-  if (buf.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY يجب أن يكون 32 بايت بصيغة base64");
-  return buf;
+  // إن لم يكن 32 بايت بصيغة base64 يُشتق مفتاح ثابت منه بدل التوقف
+  return buf.length === 32 ? buf : createHash("sha256").update(k, "utf8").digest();
 }
 
 export function encryptSecret(plain: string, k: Buffer = key()): string {
