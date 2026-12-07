@@ -1,6 +1,7 @@
 import "server-only";
 import { google, type drive_v3 } from "googleapis";
 import { decryptSecret } from "./crypto";
+import { appBaseUrl } from "@/lib/base-url";
 
 /** صلاحية قراءة فقط. لا تُطلب صلاحية كتابة في المرحلة الأولى. */
 export const DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.readonly", "openid", "email"];
@@ -11,9 +12,10 @@ export const googleClientId = () => process.env.GOOGLE_CLIENT_ID?.trim() || DEFA
 
 export function oauthClient() {
   const id = googleClientId();
-  const secret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirect = `${process.env.APP_BASE_URL}/api/drive/callback`;
-  if (!id || !secret || !process.env.APP_BASE_URL) throw new Error("إعدادات Google OAuth غير مكتملة");
+  const secret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const base = appBaseUrl();
+  const redirect = `${base}/api/drive/callback`;
+  if (!id || !secret || !base) throw new Error("إعدادات Google OAuth غير مكتملة");
   return new google.auth.OAuth2(id, secret, redirect);
 }
 

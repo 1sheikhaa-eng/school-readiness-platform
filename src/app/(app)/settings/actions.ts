@@ -1,4 +1,5 @@
 "use server";
+import { appBaseUrl } from "@/lib/base-url";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasRole, MANAGERS, type Role } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -67,7 +68,7 @@ export async function inviteUser(_: Result, f: FormData): Promise<Result> {
   let userId: string | undefined;
   const invite = await admin.auth.admin.inviteUserByEmail(email, {
     data: { full_name: s(f, "full_name") ?? "" },
-    redirectTo: `${process.env.APP_BASE_URL}/auth/callback`,
+    redirectTo: `${appBaseUrl()}/auth/callback`,
   });
   if (invite.error) {
     // المستخدم موجود مسبقا: نبحث عنه
