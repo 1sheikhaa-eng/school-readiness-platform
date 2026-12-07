@@ -26,6 +26,9 @@
 
 ## 3) ربط Google Drive (OAuth بصلاحية قراءة فقط)
 
+> معرّف العميل (Client ID) الحالي مضمّن في الكود لأنه عام؛ يكفي ضبط `GOOGLE_CLIENT_SECRET` في Vercel. يمكن تجاوزه بضبط `GOOGLE_CLIENT_ID`.
+
+
 1. في https://console.cloud.google.com أنشئي مشروعا، ثم فعّلي **Google Drive API** من APIs & Services → Library.
 2. من OAuth consent screen:
    - إذا كان المجمع يستخدم **Google Workspace** فاختاري نوع **Internal**. هذا الخيار يقصر الدخول على حسابات المجمع ولا يحتاج مراجعة من Google.
