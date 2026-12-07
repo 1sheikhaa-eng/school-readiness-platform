@@ -1,11 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { supabasePublicKey, supabaseUrl } from "@/lib/supabase/env";
 
 const PUBLIC = ["/login", "/auth", "/api/cron", "/setup-required"];
 
 export async function proxy(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = supabaseUrl();
+  const key = supabasePublicKey();
   const path = request.nextUrl.pathname;
   if (!url || !key) {
     if (path.startsWith("/setup-required")) return NextResponse.next();

@@ -1,11 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { SUPABASE_PUBLIC_KEY, SUPABASE_URL } from "./env";
+import { supabasePublicKey, supabaseUrl } from "./env";
 
 /** عميل بجلسة المستخدم: كل الاستعلامات تخضع لسياسات RLS */
 export async function supabaseServer() {
   const store = await cookies();
-  return createServerClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+  return createServerClient(supabaseUrl(), supabasePublicKey(), {
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {

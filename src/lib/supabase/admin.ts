@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_URL } from "./env";
+import { supabaseUrl } from "./env";
 
 /**
  * عميل الخدمة (يتجاوز RLS). يُستخدم فقط في عامل مزامنة Drive وفي عمليات الخادم
@@ -12,5 +12,5 @@ export function supabaseAdmin() {
     .map((v) => v?.trim())
     .find((v) => !!v && /^(sb_secret_|eyJ)/.test(v));
   if (!key) throw new Error("SUPABASE_SECRET_KEY غير مضبوط");
-  return createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(supabaseUrl(), key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
