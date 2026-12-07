@@ -1,4 +1,6 @@
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { isConfigured } from "@/lib/supabase/env";
 
 const NAMES = [
   "NEXT_PUBLIC_SUPABASE_URL",
@@ -13,6 +15,7 @@ const NAMES = [
 /** تعرض أسماء المتغيرات الموجودة والناقصة فقط، دون أي قيمة. */
 export default async function SetupRequired() {
   await connection();
+  if (isConfigured()) redirect("/");
   const status = NAMES.map((n) => ({ n, ok: Boolean((process.env[n] ?? "").trim()) }));
   return (
     <main className="mx-auto max-w-xl p-10">
