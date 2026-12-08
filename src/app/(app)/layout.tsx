@@ -12,6 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/review", label: "مراجعة الشواهد واعتمادها", show: hasAnyScope(user, REVIEWERS) },
     { href: "/indicators", label: "المؤشرات وبطاقات التحكيم", show: hasAnyScope(user, INTERNAL) },
     { href: "/evidence", label: "الشواهد والوثائق", show: hasAnyScope(user, INTERNAL) },
+    { href: "/admin-file", label: "الملف الإداري واللجان", show: hasAnyScope(user, INTERNAL) },
     { href: "/gaps", label: "الفجوات", show: hasAnyScope(user, INTERNAL) },
     { href: "/tasks", label: "المهام", show: hasAnyScope(user, INTERNAL) },
     { href: "/standards", label: "مكتبة المعايير", show: hasAnyScope(user, INTERNAL) },
