@@ -24,23 +24,34 @@ interface Listed {
 
 async function listRecursive(drive: drive_v3.Drive, rootId: string): Promise<Listed[]> {
   const out: Listed[] = [];
-  const queue: { id: string; path: string }[] = [{ id: rootId, path: "" }];
   const visited = new Set<string>();
-  while (queue.length) {
-    const { id, path } = queue.shift()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    let pageToken: string | undefined;
-    do {
-      const res = await drive.files.list({
-        q: `'${id}' in parents and trashed = false`,
-        fields: `nextPageToken, files(${FILE_FIELDS})`,
-        pageSize: 1000,
-        pageToken,
-        supportsAllDrives: true,
-        includeItemsFromAllDrives: true,
-      });
-      for (const f of res.data.files ?? []) {
+  let queue: { id: string; path: string }[] = [{ id: rootId, path: "" }];
+  // قراءة المجلدات على دفعات متوازية لتحمل آلاف الملفات ضمن مهلة الخادم
+  while (queue.length && out.length < MAX_FILES_PER_ROOT) {
+    const batch = queue.filter((q) => !visited.has(q.id)).slice(0, 8);
+    queue = queue.filter((q) => !batch.includes(q));
+    batch.forEach((b) => visited.add(b.id));
+    const results = await Promise.all(
+      batch.map(async ({ id, path }) => {
+        const files: drive_v3.Schema$File[] = [];
+        let pageToken: string | undefined;
+        do {
+          const res = await drive.files.list({
+            q: `'${id}' in parents and trashed = false`,
+            fields: `nextPageToken, files(${FILE_FIELDS})`,
+            pageSize: 1000,
+            pageToken,
+            supportsAllDrives: true,
+            includeItemsFromAllDrives: true,
+          });
+          files.push(...(res.data.files ?? []));
+          pageToken = res.data.nextPageToken ?? undefined;
+        } while (pageToken);
+        return { path, files };
+      }),
+    );
+    for (const { path, files } of results) {
+      for (const f of files) {
         if (f.mimeType === GOOGLE_FOLDER) {
           queue.push({ id: f.id!, path: path ? `${path}/${f.name}` : f.name! });
           continue;
@@ -56,12 +67,10 @@ async function listRecursive(drive: drive_v3.Drive, rootId: string): Promise<Lis
           webViewLink: f.webViewLink ?? null,
           path,
         });
-        if (out.length >= MAX_FILES_PER_ROOT) return out;
       }
-      pageToken = res.data.nextPageToken ?? undefined;
-    } while (pageToken);
+    }
   }
-  return out;
+  return out.slice(0, MAX_FILES_PER_ROOT);
 }
 
 async function alert(db: SupabaseClient, a: { kind: string; school_id: string | null; document_id?: string; node_id?: string; message: string; action_required: string; dedupe_key: string }) {
@@ -100,13 +109,22 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
   }
   summary.listed = listed.length;
 
-  const { data: existing } = await db
-    .from("documents")
-    .select("id, drive_file_id, drive_md5, drive_modified_at, status")
-    .eq("root_id", root.id);
+  const existing: { id: string; drive_file_id: string; drive_md5: string | null; drive_modified_at: string | null; status: string; name: string; folder_path: string | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error: pErr } = await db
+      .from("documents")
+      .select("id, drive_file_id, drive_md5, drive_modified_at, status, name, folder_path")
+      .eq("root_id", root.id)
+      .order("id")
+      .range(from, from + 999);
+    if (pErr) throw new Error(pErr.message);
+    existing.push(...(page ?? []));
+    if (!page || page.length < 1000) break;
+  }
   const byFile = new Map((existing ?? []).map((d) => [d.drive_file_id as string, d]));
   const seen = new Set<string>();
   const now = new Date().toISOString();
+  const fresh: Record<string, unknown>[] = [];
 
   for (const f of listed) {
     seen.add(f.id);
@@ -125,7 +143,7 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
     };
     const prev = byFile.get(f.id);
     if (!prev) {
-      await db.from("documents").insert({
+      fresh.push({
         ...base,
         root_id: root.id,
         school_id: root.school_id,
@@ -148,9 +166,13 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
         .from("documents")
         .update({ ...base, drive_md5: f.md5, drive_modified_at: f.modifiedTime, status: initialStatus, status_detail: detail })
         .eq("id", prev.id);
-    } else {
+    } else if (prev.name !== f.name || prev.folder_path !== f.path) {
       await db.from("documents").update(base).eq("id", prev.id);
     }
+  }
+  for (let i = 0; i < fresh.length; i += 500) {
+    const { error: insErr } = await db.from("documents").insert(fresh.slice(i, i + 500));
+    if (insErr) throw new Error(`تعذر حفظ قائمة الملفات: ${insErr.message}`);
   }
 
   // ملفات لم تعد ظاهرة: نميز بين الحذف وانقطاع الوصول

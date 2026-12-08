@@ -4,6 +4,9 @@ import { hasRole, MANAGERS, requireUser } from "@/lib/auth";
 import { DOC_STATUS_LABELS } from "@/lib/labels";
 import { supabaseServer } from "@/lib/supabase/server";
 import { addRoot, revokeConnection, syncNow } from "./actions";
+import { RunAll } from "./run-all";
+
+export const maxDuration = 300;
 
 export default async function DrivePage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const { msg } = await searchParams;
@@ -22,6 +25,13 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title="ربط مستودعات الشواهد في Google Drive" subtitle="قراءة فقط، ومقتصرة على المجلدات المعتمدة. لا تُجعل المجلدات عامة، ولا تُعدّل الملفات الأصلية." />
       {msg && <div className="mb-4"><Notice>{msg}</Notice></div>}
+      <Card title="الشواهد: تشغيل كامل بضغطة واحدة" className="mb-6">
+        <p className="mb-3 text-sm text-muted">
+          يقرأ كل المجلدات المضافة، ويستخرج محتواها، ثم يقترح لكل مؤشر أقوى الشواهد مع تنويع المعلمات والمقررات والفعاليات،
+          ويحدد مرحلة كل ملف من محتواه (معلمة الثانوي التي تدرّس المتوسط تُنسب شواهدها للمتوسطة). الاقتراحات مسودات لمراجعتك واعتمادك.
+        </p>
+        <RunAll roots={(roots ?? []).filter((r) => r.is_active).map((r) => ({ id: r.id, name: r.folder_name ?? r.folder_id }))} />
+      </Card>
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="حسابات Google المرتبطة" aside={<a href="/api/drive/connect" className={btn}>ربط حساب Google</a>}>
           {conns?.length ? (
