@@ -5,7 +5,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold text-brand-900">{title}</h1>
+        <h1 className="text-2xl font-bold text-brand-900 lg:text-3xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Card({ title, children, className = "", aside }: { title?: ReactNode; children: ReactNode; className?: string; aside?: ReactNode }) {
   return (
-    <section className={`rounded-xl border border-line bg-white p-5 shadow-sm ${className}`}>
+    <section className={`rounded-2xl border border-line bg-white p-5 shadow-sm ${className}`}>
       {title && (
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-brand-900">{title}</h2>
@@ -47,15 +47,27 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
-export function Stat({ label, value, hint, tone = "neutral", href }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; href?: string }) {
+const STAT_ACCENT: Record<Tone, string> = {
+  neutral: "from-brand-600 to-teal-500",
+  info: "from-sky-500 to-blue-600",
+  good: "from-emerald-500 to-teal-500",
+  warn: "from-amber-400 to-orange-500",
+  bad: "from-rose-500 to-pink-600",
+};
+
+export function Stat({ label, value, hint, tone = "neutral", href, icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; href?: string; icon?: string }) {
   const body = (
-    <div className={`h-full rounded-xl border bg-white p-4 shadow-sm ${tone === "bad" ? "border-rose-200" : tone === "warn" ? "border-amber-200" : "border-line"}`}>
-      <div className="text-xs text-muted">{label}</div>
+    <div className="relative h-full overflow-hidden rounded-2xl border border-line bg-white p-4 shadow-sm transition hover:shadow-md">
+      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-l ${STAT_ACCENT[tone]}`} />
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-xs text-muted">{label}</div>
+        {icon && <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${STAT_ACCENT[tone]} text-lg text-white shadow-sm`} aria-hidden>{icon}</span>}
+      </div>
       <div className="num mt-1 text-right text-2xl font-bold text-brand-900">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
     </div>
   );
-  return href ? <Link href={href} className="block hover:opacity-90">{body}</Link> : body;
+  return href ? <Link href={href} className="block">{body}</Link> : body;
 }
 
 export function pct(v: number | null | undefined) {

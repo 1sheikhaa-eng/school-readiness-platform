@@ -131,7 +131,7 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
     const plan = planExtraction(f.mimeType);
     const tooBig = f.size !== null && f.size > MAX_BYTES;
     const initialStatus = tooBig ? "unsupported" : plan.kind === "unsupported" ? "unsupported" : plan.kind === "ocr" ? "needs_ocr" : "pending_extraction";
-    const detail = tooBig ? "حجم الملف يتجاوز 30MB" : plan.kind === "unsupported" ? plan.reason : plan.kind === "ocr" ? "صورة: تحتاج تعرفا ضوئيا (المرحلة الثالثة)" : null;
+    const detail = tooBig ? "حجم الملف يتجاوز 30MB" : plan.kind === "unsupported" ? plan.reason : plan.kind === "ocr" ? "صورة: تُقرأ ضوئيا" : null;
     const base = {
       name: f.name,
       mime_type: f.mimeType,

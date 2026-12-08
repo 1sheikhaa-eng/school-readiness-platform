@@ -23,13 +23,10 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
   const active = (conns ?? []).filter((c) => !c.revoked_at);
   return (
     <>
-      <PageHeader title="ربط مستودعات الشواهد في Google Drive" subtitle="قراءة فقط، ومقتصرة على المجلدات المعتمدة. لا تُجعل المجلدات عامة، ولا تُعدّل الملفات الأصلية." />
+      <PageHeader title="ربط مستودعات الشواهد في Google Drive" subtitle="قراءة فقط من المجلدات المعتمدة." />
       {msg && <div className="mb-4"><Notice>{msg}</Notice></div>}
       <Card title="الشواهد: تشغيل كامل بضغطة واحدة" className="mb-6">
-        <p className="mb-3 text-sm text-muted">
-          يقرأ كل المجلدات المضافة، ويستخرج محتواها، ثم يقترح لكل مؤشر أقوى الشواهد مع تنويع المعلمات والمقررات والفعاليات،
-          ويحدد مرحلة كل ملف من محتواه (معلمة الثانوي التي تدرّس المتوسط تُنسب شواهدها للمتوسطة). الاقتراحات مسودات لمراجعتك واعتمادك.
-        </p>
+        <p className="mb-3 text-sm text-muted">يقرأ المجلدات المضافة ويقترح لكل مؤشر أقوى الشواهد بحسب المرحلة، ثم تراجعينها وتعتمدينها.</p>
         <RunAll roots={(roots ?? []).filter((r) => r.is_active).map((r) => ({ id: r.id, name: r.folder_name ?? r.folder_id }))} />
       </Card>
       <div className="grid gap-6 xl:grid-cols-2">

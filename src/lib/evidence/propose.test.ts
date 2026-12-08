@@ -80,7 +80,7 @@ describe("propose", () => {
     expect(secRemedial.some((p) => p.teacher === "فوزية القرني")).toBe(false);
     // النمو المهني
     expect(out.some((p) => p.nodeId === "n1-4-1-5")).toBe(true);
-    expect(out.every((p) => p.why.startsWith("اقتراح آلي"))).toBe(true);
+    expect(out.every((p) => p.why.startsWith("مبررات الاختيار"))).toBe(true);
   });
 
   it("لا يقترح المكرر ولا ما سبق ربطه، ولا نتائج الاختبارات الوطنية", () => {

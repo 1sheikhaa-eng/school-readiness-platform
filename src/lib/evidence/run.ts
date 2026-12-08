@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeText, sha256 } from "../text/normalize";
 import { propose, type PDoc, type PIndicator, type PSchool } from "./propose";
 
-export const AUTO_PREFIX = "اقتراح آلي:";
+export const AUTO_PREFIX = "مبررات الاختيار:";
 
 async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
@@ -71,7 +71,7 @@ export async function runProposals(db: SupabaseClient, perIndicator = 5) {
   }));
 
   // الاقتراحات الآلية السابقة التي لم يلمسها أحد تُستبدل بالجديدة
-  await db.from("evidence_links").delete().eq("status", "draft").is("prepared_by", null).like("why_selected", `${AUTO_PREFIX}%`);
+  await db.from("evidence_links").delete().eq("status", "draft").is("prepared_by", null).or(`why_selected.like.${AUTO_PREFIX}*,why_selected.like.اقتراح آلي:*`);
   const kept = await all<{ document_id: string; node_id: string; school_id: string }>((a, b) =>
     db.from("evidence_links").select("document_id, node_id, school_id").order("id").range(a, b) as unknown as PromiseLike<{ data: { document_id: string; node_id: string; school_id: string }[] | null; error: { message: string } | null }>,
   );

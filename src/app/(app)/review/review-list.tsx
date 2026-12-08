@@ -78,7 +78,7 @@ export function ReviewList({ groups }: { groups: ReviewGroup[] }) {
                     <div className="min-w-0 flex-1 text-xs">
                       <a href={`/api/evidence/file/${i.docId}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium text-brand-700 underline">{i.name}</a>
                       <div className="truncate text-muted">{i.path}</div>
-                      <div className="mt-1 line-clamp-3 text-slate-600">{i.why.replace("اقتراح آلي: ", "")}</div>
+                      <div className="mt-1 line-clamp-3 text-slate-600">{i.why.replace(/^(اقتراح آلي|مبررات الاختيار): /, "")}</div>
                       <div className="mt-1 flex items-center gap-2">
                         <select defaultValue={i.classification} onChange={(e) => start(async () => { const err = await setClass(i.id, e.target.value); if (err) setMsg(err); })} className="rounded border border-line px-1 py-0.5">
                           {CLASSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}

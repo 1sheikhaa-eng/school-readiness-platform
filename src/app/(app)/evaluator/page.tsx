@@ -53,7 +53,7 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
     <>
       <PageHeader
         title={`ملف المدرسة للتقويم الخارجي — ${school.name_ar}`}
-        subtitle={<>يُعرض هنا ما اعتمدته المدرسة فقط. كل ملف يُفتح من مصدره عبر المنصة دون إتاحة المجلدات للعموم.{isPreview && !isEval ? " (معاينة مسؤولة التقويم)" : ""}</>}
+        subtitle={isPreview && !isEval ? "معاينة ما يراه المقيّم الخارجي" : undefined}
         actions={(schools?.length ?? 0) > 1 ? (
           <div className="flex gap-2">{schools!.map((s) => <Link key={s.id} href={{ pathname: "/evaluator", query: { school: s.id } }} className={`rounded-full border px-3 py-1 text-sm ${s.id === school.id ? "border-brand-600 bg-brand-50" : "border-line"}`}>{s.name_ar}</Link>)}</div>
         ) : undefined}

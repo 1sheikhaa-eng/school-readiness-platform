@@ -100,7 +100,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 <Notice tone="warn">حددي إصدار المعايير للدورة الحالية من صفحة الهيكل أولا.</Notice>
               ) : !chosen ? (
                 <>
-                  <p className="mb-2 text-xs text-muted">مؤشرات مقترحة بحسب تطابق المصطلحات (اقتراح آلي لا يثبت الصلة):</p>
+                  <p className="mb-2 text-xs text-muted">مؤشرات قد يرتبط بها:</p>
                   <ul className="mb-4 space-y-1 text-sm">
                     {suggestions.length ? suggestions.map((s) => (
                       <li key={s.id}><Link className="text-brand-700 underline" href={`?node=${s.id}`}>{s.label}</Link> <span className="num text-xs text-muted">{s.score}%</span></li>

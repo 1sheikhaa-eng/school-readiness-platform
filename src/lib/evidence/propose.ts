@@ -291,7 +291,7 @@ export function propose(docs: PDoc[], indicators: PIndicator[], schools: PSchool
           c ? `المقرر: ${c}` : null,
           p.stage ? `المرحلة: ${p.stage === "middle" ? "متوسط" : "ثانوي"}${p.stage && s.doc.rootSchoolId && s.doc.rootSchoolId !== school.id ? " (حُددت من محتوى الملف)" : ""}` : null,
           s.doc.wordCount >= 40 ? "نص قابل للتحقق" : s.doc.mime.startsWith("image/") ? "صورة: يلزم التأكد من محتواها" : null,
-          `ترتيبه ${rank + 1} من ${chosen.length} بعد التنويع`,
+          
         ].filter(Boolean);
         out.push({
           documentId: s.doc.id,
@@ -303,7 +303,7 @@ export function propose(docs: PDoc[], indicators: PIndicator[], schools: PSchool
           stage: p.stage,
           matched: s.matched,
           requirementIds: s.reqIds,
-          why: `اقتراح آلي: ${parts.join(" · ")}`,
+          why: `مبررات الاختيار: ${parts.join(" · ")}`,
           classification: rank === 0 && s.doc.wordCount >= 40 ? "primary_strong" : "supporting",
         });
       });

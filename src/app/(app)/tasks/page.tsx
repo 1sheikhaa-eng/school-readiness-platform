@@ -22,7 +22,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const list = (tasks ?? []).filter((t) => sp.filter !== "overdue" || (t.due_date && t.due_date < today));
   return (
     <>
-      <PageHeader title={mine ? "مهامي" : "المهام"} subtitle="لا تُغلق مهمة دون وثيقة تثبت الإنجاز. عقد الاجتماع أو إرسال التقرير لا يعد إنجازا بذاته." actions={
+      <PageHeader title={mine ? "مهامي" : "المهام"} subtitle={undefined} actions={
         <div className="flex gap-2 text-sm">
           <Link className="underline" href="/tasks?mine=1">مهامي</Link><Link className="underline" href="/tasks">كل المهام</Link><Link className="underline" href="/tasks?filter=overdue">المتأخرة</Link>
         </div>} />

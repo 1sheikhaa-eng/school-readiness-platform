@@ -42,7 +42,7 @@ export function planExtraction(mime: string): ExtractPlan {
       return { kind: "download", parser: "text" };
   }
   if (mime.startsWith("image/")) return { kind: "ocr" };
-  if (mime === PPTX) return { kind: "unsupported", reason: "ملفات PowerPoint الأصلية: حوّليها إلى Google Slides أو PDF (الدعم المباشر في المرحلة الثانية)" };
+  if (mime === PPTX) return { kind: "unsupported", reason: "ملفات PowerPoint الأصلية: حوّليها إلى Google Slides أو PDF" };
   if (mime === "application/msword" || mime === "application/vnd.ms-excel")
     return { kind: "unsupported", reason: "صيغة Office قديمة (.doc/.xls): احفظيها بالصيغة الحديثة" };
   return { kind: "unsupported", reason: `نوع غير مدعوم: ${mime}` };

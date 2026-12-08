@@ -14,7 +14,7 @@ export default async function Home() {
       <PageHeader title="مرحبا" />
       <Card>
         {hasAnyScope(user, ["external_evaluator"]) ? (
-          <Notice>بوابة المقيّم الخارجي ضمن المرحلة الثالثة ولم تُفعَّل بعد. لا تُعرض أي بيانات داخلية لهذا الدور.</Notice>
+          <Notice>مرحبا بك.</Notice>
         ) : (
           <Notice tone="warn">لم يُسند لحسابك أي دور بعد. تواصلي مع مسؤولة التقويم لإسناد الصلاحيات.</Notice>
         )}

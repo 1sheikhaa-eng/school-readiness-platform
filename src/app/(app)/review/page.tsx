@@ -50,7 +50,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         title="مراجعة الشواهد واعتمادها"
-        subtitle={`${rows.length} شاهدا بانتظار قرارك في ${school.name_ar}. افتحي أي ملف بالضغط عليه، ثم اعتمدي أو استبعدي (فرديا أو جماعيا).`}
+        subtitle={`${rows.length} شاهدا بانتظار قرارك في ${school.name_ar}`}
         actions={<SchoolPicker schools={schools} current={school.id} basePath="/review" />}
       />
       {!canApprove && <div className="mb-4"><Notice tone="warn">الاعتماد مقصور على المديرة ومسؤولة التقويم.</Notice></div>}

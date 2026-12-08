@@ -82,25 +82,43 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeader
-        title="مركز قيادة التقويم والجودة"
-        subtitle={<>{cycle.name}{daysToVisit !== null && daysToVisit >= 0 && <> · الزيارة الخارجية بعد <b className="num">{daysToVisit}</b> يوما</>} · جميع الدرجات داخلية تشخيصية وليست نتيجة رسمية ولا ضمانا للاعتماد.</>}
-      />
+      <section className="mb-6 overflow-hidden rounded-3xl bg-gradient-to-l from-brand-900 via-brand-700 to-emerald-600 p-6 text-white shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div>
+            <p className="text-sm text-white/80">{cycle.name}</p>
+            <h1 className="mt-1 text-2xl font-bold lg:text-3xl">مركز قيادة التقويم والجودة</h1>
+            <p className="mt-2 text-sm text-white/85">{schools.map((s) => s.name_ar).join(" · ")}</p>
+            <div className="mt-4 flex flex-wrap gap-2 text-sm">
+              <Link href="/followup" className="rounded-full bg-white px-4 py-1.5 font-medium text-brand-900 hover:bg-white/90">📣 النواقص حسب الجهة</Link>
+              <Link href="/review" className="rounded-full bg-white/15 px-4 py-1.5 hover:bg-white/25">✅ مراجعة الشواهد ({awaitingReview.length + awaitingApproval.length})</Link>
+              <a href="https://www.vision2030.gov.sa/ar/" target="_blank" rel="noopener noreferrer" className="rounded-full bg-white/15 px-4 py-1.5 hover:bg-white/25">🇸🇦 رؤية 2030</a>
+            </div>
+          </div>
+          <div className="flex gap-4">
+            <Ring value={complex.mean} label="الجاهزية" />
+            {daysToVisit !== null && daysToVisit >= 0 && (
+              <div className="grid h-28 w-28 place-items-center rounded-full bg-white/10 text-center ring-4 ring-white/20">
+                <div><div className="num text-3xl font-bold">{daysToVisit}</div><div className="text-xs text-white/80">يوما للزيارة</div></div>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
       {complex.conditional && <div className="mb-4"><Notice tone="bad">{complex.explanation}{perSchool.some((p) => p.overall.conditional) && ". توجد مؤشرات حرجة غير مثبتة؛ الجاهزية مشروطة بمعالجتها."}</Notice></div>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-        <Stat label="الجاهزية الداخلية (محافظ)" value={pct(complex.mean)} hint={`قُوّم ${assessed.length} من ${applicable.length} مؤشر-مدرسة`} tone={scoreTone(complex.mean)} />
-        <Stat label="اكتمال الشواهد" value={pct(avg(applicable.map((x) => x.score.completeness.value)))} hint="متوسط المؤشرات المحسوبة" />
-        <Stat label="جودة الشواهد" value={pct(avg(applicable.map((x) => x.score.quality.value)))} />
-        <Stat label="مؤشرات مقوّمة بلا إثبات أثر" value={noImpact.length} tone={noImpact.length ? "warn" : "neutral"} href="/indicators?filter=no-impact" />
-        <Stat label="وثائق محللة" value={D.filter((d) => d.status === "extracted").length} hint={`${D.filter((d) => d.duplicate_of).length} مكررة · ${D.filter((d) => d.status === "inaccessible").length} يتعذر الوصول`} href="/evidence" />
-        <Stat label="فجوات حرجة مفتوحة" value={critGaps.length} tone={critGaps.length ? "bad" : "neutral"} href="/gaps" />
-        <Stat label="مهام متأخرة" value={overdue.length} tone={overdue.length ? "bad" : "neutral"} href="/tasks?filter=overdue" />
-        <Stat label="مستحقة هذا الأسبوع" value={dueWeek.length} href="/tasks" />
-        <Stat label="بانتظار المراجعة" value={awaitingReview.length} href="/evidence?filter=awaiting-review" />
-        <Stat label="بانتظار الاعتماد" value={awaitingApproval.length} href="/evidence?filter=awaiting-approval" />
-        <Stat label="شواهد تغيرت وثيقتها" value={rereview.length} tone={rereview.length ? "warn" : "neutral"} href="/evidence?filter=rereview" />
-        <Stat label="أدنى مدرسة" value={pct(complex.min)} hint={`المدى ${complex.spread ?? "—"} نقطة`} tone={scoreTone(complex.min)} />
+        <Stat icon="🎯" label="الجاهزية الداخلية (محافظ)" value={pct(complex.mean)} hint={`قُوّم ${assessed.length} من ${applicable.length} مؤشر-مدرسة`} tone={scoreTone(complex.mean)} />
+        <Stat icon="🧱" tone="info" label="اكتمال الشواهد" value={pct(avg(applicable.map((x) => x.score.completeness.value)))} hint="متوسط المؤشرات المحسوبة" />
+        <Stat icon="💎" tone="good" label="جودة الشواهد" value={pct(avg(applicable.map((x) => x.score.quality.value)))} />
+        <Stat icon="📈" label="مؤشرات مقوّمة بلا إثبات أثر" value={noImpact.length} tone={noImpact.length ? "warn" : "neutral"} href="/indicators?filter=no-impact" />
+        <Stat icon="📄" tone="info" label="وثائق محللة" value={D.filter((d) => d.status === "extracted").length} hint={`${D.filter((d) => d.duplicate_of).length} مكررة · ${D.filter((d) => d.status === "inaccessible").length} يتعذر الوصول`} href="/evidence" />
+        <Stat icon="🧩" label="فجوات حرجة مفتوحة" value={critGaps.length} tone={critGaps.length ? "bad" : "neutral"} href="/gaps" />
+        <Stat icon="⏰" label="مهام متأخرة" value={overdue.length} tone={overdue.length ? "bad" : "neutral"} href="/tasks?filter=overdue" />
+        <Stat icon="📅" tone="info" label="مستحقة هذا الأسبوع" value={dueWeek.length} href="/tasks" />
+        <Stat icon="🔍" tone="warn" label="بانتظار المراجعة" value={awaitingReview.length} href="/evidence?filter=awaiting-review" />
+        <Stat icon="✍️" tone="warn" label="بانتظار الاعتماد" value={awaitingApproval.length} href="/evidence?filter=awaiting-approval" />
+        <Stat icon="🔄" label="شواهد تغيرت وثيقتها" value={rereview.length} tone={rereview.length ? "warn" : "neutral"} href="/evidence?filter=rereview" />
+        <Stat icon="🏫" label="أدنى مدرسة" value={pct(complex.min)} hint={`المدى ${complex.spread ?? "—"} نقطة`} tone={scoreTone(complex.min)} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
@@ -162,5 +180,16 @@ export default async function Dashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+function Ring({ value, label }: { value: number | null; label: string }) {
+  const v = value ?? 0;
+  return (
+    <div className="grid h-28 w-28 place-items-center rounded-full" style={{ background: `conic-gradient(#fde68a ${v * 3.6}deg, rgba(255,255,255,.15) 0)` }} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={label}>
+      <div className="grid h-[5.5rem] w-[5.5rem] place-items-center rounded-full bg-brand-900/80 text-center">
+        <div><div className="num text-2xl font-bold">{pct(value)}</div><div className="text-xs text-white/80">{label}</div></div>
+      </div>
+    </div>
   );
 }

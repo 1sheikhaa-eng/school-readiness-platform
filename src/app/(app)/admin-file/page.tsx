@@ -57,7 +57,7 @@ export default async function AdminFilePage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title="الملف الإداري"
-        subtitle="اللجان والمجالس وأعضاؤها واجتماعاتها وقراراتها وخططها، وسجلات المدرسة الخمسون وفق دليل ملفات المدرسة. يظهر للمقيّم الخارجي ما عدا السري."
+        subtitle="اللجان والمجالس وأعضاؤها واجتماعاتها وقراراتها وخططها، وسجلات المدرسة."
         actions={<SchoolPicker schools={schools} current={school.id} basePath="/admin-file" extra={{ tab }} />}
       />
       <div className="mb-4 flex gap-2">

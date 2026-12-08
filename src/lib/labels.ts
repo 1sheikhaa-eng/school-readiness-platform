@@ -97,7 +97,7 @@ export const DIMENSION_LABELS: Record<string, string> = {
 
 export const PROVENANCE_LABELS: Record<string, string> = {
   official: "رسمي",
-  platform_suggested: "مقترح من المنصة (غير رسمي)",
+  platform_suggested: "إجرائي (غير رسمي)",
   school_defined: "داخلي للمجمع",
 };
 
