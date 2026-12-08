@@ -32,3 +32,15 @@ describe("followup parties", () => {
     expect(m).toContain("«الموجه الصحي»");
   });
 });
+
+describe("teacher needs", () => {
+  it("lists names, or marks a general gap when most teachers lack it", async () => {
+    const { teacherNeeds } = await import("./parties");
+    const m = { codes: ["2-1-1-3", "2-1-1-4"], rows: [
+      { teacher: "أ", has: [true, false] }, { teacher: "ب", has: [false, false] }, { teacher: "ج", has: [true, false] },
+    ] };
+    const n = teacherNeeds(m);
+    expect(n[0]).toMatchObject({ code: "2-1-1-3", lacking: ["ب"], general: false });
+    expect(n[1]).toMatchObject({ code: "2-1-1-4", general: true });
+  });
+});

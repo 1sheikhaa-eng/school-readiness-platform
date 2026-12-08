@@ -5,7 +5,7 @@ export interface Party {
   key: string;
   name: string;
   icon: string;
-  color: string; // صنف Tailwind للخلفية
+  color: string; // اسم لون Tailwind
   codes: string[];
   ownerPattern: RegExp; // يطابق «المالكة المقترحة» في سجلات المدرسة
   committees: string[];
@@ -14,41 +14,41 @@ export interface Party {
 
 export const PARTIES: Party[] = [
   {
-    key: "health", name: "الصحة المدرسية", icon: "🩺", color: "from-rose-500 to-pink-500",
+    key: "health", name: "الصحة المدرسية", icon: "🩺", color: "rose",
     codes: ["3-2-1-3"], ownerPattern: /صح/, committees: [],
     keywords: ["الصحه", "صحي", "صحيه", "الموجه الصحي", "التغذيه"],
   },
   {
-    key: "counsel", name: "التوجيه والإرشاد", icon: "🤝", color: "from-violet-500 to-purple-500",
+    key: "counsel", name: "التوجيه والإرشاد", icon: "🤝", color: "violet",
     codes: ["1-2-1-4", "1-5-1-1", "1-5-1-2", "2-1-1-8", "1-3-1-2", "3-2-1-2"],
     ownerPattern: /المرشدة/, committees: ["لجنة التوجيه والإرشاد", "مجلس أولياء الأمور"],
     keywords: ["ارشاد", "الارشاد", "التوجيه", "مرشده", "الموجهه الطلابيه", "السلوك الايجابي"],
   },
   {
-    key: "students", name: "الشؤون الطلابية والانضباط", icon: "🧭", color: "from-sky-500 to-cyan-500",
+    key: "students", name: "الشؤون الطلابية والانضباط", icon: "🧭", color: "sky",
     codes: ["1-2-1-3", "3-2-1-5"], ownerPattern: /الشؤون الطلابية/, committees: [],
     keywords: ["الانضباط", "الغياب", "المخالفات", "المناوبه", "الاشراف اليومي"],
   },
   {
-    key: "safety", name: "الأمن والسلامة والمبنى", icon: "🛡️", color: "from-amber-500 to-orange-500",
+    key: "safety", name: "الأمن والسلامة والمبنى", icon: "🛡️", color: "amber",
     codes: ["4-2-1-1", "4-2-1-2", "4-2-1-3", "4-1-1-3", "4-1-1-4"],
     ownerPattern: /الأمن والسلامة|الشؤون المدرسية/, committees: ["لجنة الأمن والسلامة"],
     keywords: ["الامن", "السلامه", "الاخلاء", "الصيانه", "النظافه", "الطوارئ"],
   },
   {
-    key: "activity", name: "النشاط والتطوع والموهوبات", icon: "🌟", color: "from-emerald-500 to-teal-500",
+    key: "activity", name: "النشاط والتطوع والموهوبات", icon: "🌟", color: "emerald",
     codes: ["1-2-1-1", "1-2-1-5", "2-1-1-5", "3-2-1-1", "3-2-1-4", "3-2-1-7"],
     ownerPattern: /رائدة النشاط|التطوع|الموهوب|المسابقات/, committees: ["مجلس الحوار الطلابي"],
     keywords: ["النشاط", "تطوع", "التطوع", "التطوعي", "الموهوبات", "المسابقات"],
   },
   {
-    key: "academic", name: "الشؤون التعليمية والمعلمات", icon: "📚", color: "from-blue-600 to-indigo-500",
+    key: "academic", name: "الشؤون التعليمية والمعلمات", icon: "📚", color: "teal",
     codes: ["2-1-1-1", "2-1-1-2", "2-1-1-3", "2-1-1-4", "2-1-1-6", "2-1-1-7", "2-1-1-9", "2-2-1-1", "2-2-1-2", "2-2-1-3", "2-2-1-4", "1-4-1-4", "1-4-1-5", "3-2-1-6"],
     ownerPattern: /الشؤون التعليمية|المعلمات|المعلمة|التطوير المهني|التحصيل|الاختبارات/, committees: ["لجنة التحصيل الدراسي"],
     keywords: ["التحصيل", "الشؤون التعليميه", "خطه علاجيه", "التطوير المهني"],
   },
   {
-    key: "leadership", name: "القيادة والتخطيط", icon: "🏛️", color: "from-teal-700 to-emerald-700",
+    key: "leadership", name: "القيادة والتخطيط", icon: "🏛️", color: "pink",
     codes: ["1-1-1-1", "1-1-1-2", "1-2-1-2", "1-3-1-1", "1-3-1-3", "1-4-1-6", "1-4-1-7"],
     ownerPattern: /قائدة المدرسة|المساعدة الإدارية/, committees: ["اللجنة الإدارية", "لجنة التميز المدرسي"],
     keywords: ["الخطه التشغيليه", "التشغيليه", "التقويم الذاتي", "خطه التحسين", "الشراكه"],
@@ -88,8 +88,39 @@ export interface PartyReport {
   records: { title: string; status: string; hasFiles: boolean }[];
   plan: { files: number; plan: boolean; schedule: boolean };
   committees: { name: string; members: number; meetings: number }[];
-  teachersNoStrategies?: string[];
-  teachersNoTech?: string[];
+  teacherMatrix?: TeacherMatrix;
+}
+
+/** مؤشرات تظهر في عمل كل معلمة (اختصار للعرض، والنص الرسمي في بطاقة المؤشر) */
+export const TEACHER_CODES: Record<string, string> = {
+  "2-1-1-1": "الفروق الفردية وتكافؤ الفرص",
+  "2-1-1-2": "تنفيذ المناهج",
+  "2-1-1-3": "تنويع الإستراتيجيات",
+  "2-1-1-4": "التقنية الرقمية",
+  "2-1-1-5": "أنشطة تطبيقية مرتبطة بالحياة",
+  "2-1-1-6": "المهارات القرائية والعددية",
+  "2-1-1-7": "التفكير والبحث والابتكار",
+  "2-1-1-8": "المهارات العاطفية والاجتماعية",
+  "2-1-1-9": "الدافعية والاستمتاع بالتعلم",
+  "2-2-1-1": "أساليب تقويم متنوعة",
+  "2-2-1-2": "تقويم نواتج التعلم",
+  "2-2-1-3": "تحليل النتائج وتوظيفها",
+  "2-2-1-4": "التغذية الراجعة",
+};
+
+export interface TeacherMatrix {
+  codes: string[];
+  rows: { teacher: string; has: boolean[] }[];
+}
+
+/** لكل مؤشر: من تنقصها شواهده؛ وإن نقص عند أغلب المعلمات يُذكر كنقص عام */
+export function teacherNeeds(m: TeacherMatrix) {
+  return m.codes
+    .map((code, j) => {
+      const lacking = m.rows.filter((r) => !r.has[j]).map((r) => r.teacher);
+      return { code, label: TEACHER_CODES[code] ?? code, lacking, general: m.rows.length > 0 && lacking.length / m.rows.length > 0.6 };
+    })
+    .filter((x) => x.lacking.length);
 }
 
 export function gapCount(r: PartyReport) {
@@ -114,12 +145,16 @@ export function buildMessage(r: PartyReport, schoolName: string, due: string) {
     if (!c.meetings) needs.push(`رفع محاضر اجتماعات ${c.name}`);
   }
   for (const x of r.records.filter((x) => x.status === "missing" || (x.status !== "present" && !x.hasFiles))) needs.push(`سجل «${x.title}»`);
-  const noEv = r.indicators.filter((i) => i.strength === "none");
+  const perTeacher = new Set(r.teacherMatrix?.codes ?? []);
+  const noEv = r.indicators.filter((i) => i.strength === "none" && !perTeacher.has(i.code));
   for (const i of noEv) needs.push(`شواهد للمؤشر ${i.code}: ${short(i.text)}`);
-  const weak = r.indicators.filter((i) => i.strength === "weak");
+  const weak = r.indicators.filter((i) => i.strength === "weak" && !perTeacher.has(i.code));
   for (const i of weak) needs.push(`شاهد إضافي متنوع للمؤشر ${i.code}`);
-  if (r.teachersNoStrategies?.length) needs.push(`توضيح تنويع إستراتيجيات التدريس (صور، أوراق عمل، تحضير) لدى: ${r.teachersNoStrategies.join("، ")}`);
-  if (r.teachersNoTech?.length) needs.push(`توضيح توظيف التقنية (منصة مدرستي، أدوات رقمية، لقطات من الحصص) لدى: ${r.teachersNoTech.join("، ")}`);
+  if (r.teacherMatrix) {
+    for (const t of teacherNeeds(r.teacherMatrix)) {
+      needs.push(t.general ? `شواهد «${t.label}» (${t.code}) لدى أغلب المعلمات` : `شواهد «${t.label}» (${t.code}) لدى: ${t.lacking.join("، ")}`);
+    }
+  }
   if (!needs.length) return `${L.join("\n")}شكرا لكم، ملف الجهة مكتمل حاليا. نأمل الاستمرار في رفع الشواهد أولا بأول.`;
   L.push("المطلوب:");
   needs.forEach((n, i) => L.push(`${i + 1}. ${n}`));

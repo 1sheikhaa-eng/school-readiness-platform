@@ -3,7 +3,7 @@ import { Badge, Notice, PageHeader, SchoolPicker } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { loadContext, pickSchool } from "@/lib/data/context";
 import { HINTS, teacherOf } from "@/lib/evidence/propose";
-import { buildMessage, dueInDays, gapCount, PARTIES, planAndSchedule, STRENGTH, strengthOf, type PartyReport } from "@/lib/followup/parties";
+import { buildMessage, dueInDays, gapCount, PARTIES, planAndSchedule, STRENGTH, strengthOf, TEACHER_CODES, teacherNeeds, type PartyReport, type TeacherMatrix } from "@/lib/followup/parties";
 import { normalizeText, tokens } from "@/lib/text/normalize";
 import { ShareMessage } from "./share";
 
@@ -63,14 +63,17 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     if (!t || t.length > 40) continue;
     teacherDocs.set(t, [...(teacherDocs.get(t) ?? []), d]);
   }
-  const teachersLacking = (code: string) => {
+  const teacherHas = (code: string) => {
     const node = byCode.get(code);
     const linked = new Set(links.filter((l) => l.node_id === node?.id).map((l) => docById.get(l.document_id)).filter(Boolean).map((d) => teacherOf({ path: d!.folder_path ?? "", teacherFromRoot: true })));
     const hints = (HINTS[code] ?? []).map(normalizeText);
-    return [...teacherDocs.entries()]
-      .filter(([t, ds]) => !linked.has(t) && !ds.some((d) => { const h = normalizeText(`${d.folder_path ?? ""} ${d.name}`); return hints.some((k) => h.includes(k)); }))
-      .map(([t]) => t)
-      .sort((a, b) => a.localeCompare(b, "ar"));
+    return (t: string, ds: Doc[]) => linked.has(t) || ds.some((d) => { const h = normalizeText(`${d.folder_path ?? ""} ${d.name}`); return hints.some((k) => h.includes(k)); });
+  };
+  const tCodes = Object.keys(TEACHER_CODES).filter((c) => byCode.has(c));
+  const checks = tCodes.map(teacherHas);
+  const matrix: TeacherMatrix = {
+    codes: tCodes,
+    rows: [...teacherDocs.entries()].sort(([a], [b]) => a.localeCompare(b, "ar")).map(([t, ds]) => ({ teacher: t, has: checks.map((f) => f(t, ds)) })),
   };
 
   const reports: PartyReport[] = PARTIES.map((party) => ({
@@ -83,7 +86,7 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     records: (records ?? []).filter((r) => party.ownerPattern.test(r.owner_suggested ?? "")).map((r) => ({ title: r.title, status: r.status, hasFiles: recordHasFiles(r.title, hay) })),
     plan: planAndSchedule(party, hay),
     committees: (committees ?? []).filter((c) => party.committees.includes(c.name)).map((c) => ({ name: c.name, members: (c.members as unknown[]).length, meetings: (c.meetings as { status: string }[]).filter((m) => m.status === "held").length })),
-    ...(party.key === "academic" ? { teachersNoStrategies: teachersLacking("2-1-1-3"), teachersNoTech: teachersLacking("2-1-1-4") } : {}),
+    ...(party.key === "academic" ? { teacherMatrix: matrix } : {}),
   }));
 
   const due = dueInDays(7);
@@ -97,10 +100,10 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
         {reports.map((r) => {
           const g = gapCount(r);
           return (
-            <a key={r.party.key} href={`#${r.party.key}`} className={`rounded-2xl bg-gradient-to-br ${r.party.color} p-4 text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg`}>
-              <div className="text-3xl" aria-hidden>{r.party.icon}</div>
-              <div className="mt-2 text-sm font-semibold leading-snug">{r.party.name}</div>
-              <div className="mt-1 text-xs opacity-90">{g ? <><span className="num text-lg font-bold">{g}</span> نواقص</> : "✓ مكتمل"}</div>
+            <a key={r.party.key} href={`#${r.party.key}`} className={`rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:shadow-md ${SOFT[r.party.color].tile}`}>
+              <span className={`grid h-11 w-11 place-items-center rounded-xl text-2xl ${SOFT[r.party.color].icon}`} aria-hidden>{r.party.icon}</span>
+              <div className="mt-2 text-sm font-semibold leading-snug text-ink">{r.party.name}</div>
+              <div className={`mt-1 text-xs ${SOFT[r.party.color].text}`}>{g ? <><span className="num text-lg font-bold">{g}</span> نواقص</> : "✓ مكتمل"}</div>
             </a>
           );
         })}
@@ -111,9 +114,9 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
           const g = gapCount(r);
           return (
             <section key={r.party.key} id={r.party.key} className="scroll-mt-4 overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
-              <div className={`flex items-center justify-between bg-gradient-to-l ${r.party.color} px-5 py-3 text-white`}>
-                <h2 className="flex items-center gap-2 text-lg font-bold"><span aria-hidden>{r.party.icon}</span>{r.party.name}</h2>
-                <span className="rounded-full bg-white/20 px-3 py-1 text-sm">{g ? `${g} نواقص` : "مكتمل"}</span>
+              <div className={`flex items-center justify-between border-b px-5 py-3 ${SOFT[r.party.color].tile}`}>
+                <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><span aria-hidden>{r.party.icon}</span>{r.party.name}</h2>
+                <span className={`rounded-full bg-white px-3 py-1 text-sm ${SOFT[r.party.color].text}`}>{g ? `${g} نواقص` : "مكتمل"}</span>
               </div>
               <div className="grid gap-5 p-5 lg:grid-cols-2">
                 <div className="space-y-4">
@@ -146,18 +149,7 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
                       </div>
                     </div>
                   )}
-                  {r.teachersNoStrategies && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl bg-amber-50 p-3">
-                        <h3 className="mb-1 text-sm font-semibold text-amber-900">🎯 لم يظهر تنويع الإستراتيجيات (<span className="num">{r.teachersNoStrategies.length}</span>)</h3>
-                        <p className="text-xs leading-6 text-amber-900">{r.teachersNoStrategies.join("، ") || "لا أحد"}</p>
-                      </div>
-                      <div className="rounded-xl bg-sky-50 p-3">
-                        <h3 className="mb-1 text-sm font-semibold text-sky-900">💻 لم يظهر توظيف التقنية (<span className="num">{r.teachersNoTech!.length}</span>)</h3>
-                        <p className="text-xs leading-6 text-sky-900">{r.teachersNoTech!.join("، ") || "لا أحد"}</p>
-                      </div>
-                    </div>
-                  )}
+                  {r.teacherMatrix && <TeacherView m={r.teacherMatrix} />}
                 </div>
                 <details open={open === r.party.key || g > 0} className="rounded-xl border border-line p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-brand-900">✉️ الرسالة الجاهزة</summary>
@@ -169,5 +161,57 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
         })}
       </div>
     </>
+  );
+}
+
+const SOFT: Record<string, { tile: string; icon: string; text: string }> = {
+  rose: { tile: "bg-rose-50/70 border-rose-100", icon: "bg-rose-100", text: "text-rose-700" },
+  violet: { tile: "bg-violet-50/70 border-violet-100", icon: "bg-violet-100", text: "text-violet-700" },
+  sky: { tile: "bg-sky-50/70 border-sky-100", icon: "bg-sky-100", text: "text-sky-700" },
+  amber: { tile: "bg-amber-50/70 border-amber-100", icon: "bg-amber-100", text: "text-amber-700" },
+  emerald: { tile: "bg-emerald-50/70 border-emerald-100", icon: "bg-emerald-100", text: "text-emerald-700" },
+  teal: { tile: "bg-brand-50 border-brand-100", icon: "bg-brand-100", text: "text-brand-700" },
+  pink: { tile: "bg-accent-50 border-accent-100", icon: "bg-accent-100", text: "text-accent-600" },
+};
+
+function TeacherView({ m }: { m: TeacherMatrix }) {
+  if (!m.rows.length) return null;
+  const needs = teacherNeeds(m);
+  return (
+    <div className="space-y-3">
+      <h3 className="text-sm font-semibold text-brand-900">مؤشرات المعلمات: من تنقصها شواهد</h3>
+      <ul className="space-y-1.5 text-sm">
+        {needs.map((n) => (
+          <li key={n.code} className="rounded-lg bg-surface px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span><span className="num font-semibold">{n.code}</span> {n.label}</span>
+              <Badge tone={n.general ? "bad" : "warn"}>{n.general ? "نقص عام" : <><span className="num">{n.lacking.length}</span> معلمات</>}</Badge>
+            </div>
+            {!n.general && <p className="mt-1 text-xs leading-6 text-muted">{n.lacking.join("، ")}</p>}
+          </li>
+        ))}
+      </ul>
+      <details className="rounded-lg border border-line">
+        <summary className="cursor-pointer px-3 py-2 text-sm text-brand-700">جدول كل معلمة مقابل المؤشرات</summary>
+        <div className="overflow-x-auto p-2">
+          <table className="w-full text-xs">
+            <thead>
+              <tr>
+                <th className="sticky right-0 bg-white px-2 py-1 text-right">المعلمة</th>
+                {m.codes.map((c) => <th key={c} className="num px-1 py-1 font-medium text-muted" title={TEACHER_CODES[c]}>{c.slice(2)}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {m.rows.map((r) => (
+                <tr key={r.teacher}>
+                  <td className="sticky right-0 whitespace-nowrap bg-white px-2 py-1">{r.teacher}</td>
+                  {r.has.map((h, j) => <td key={j} className={`text-center ${h ? "text-brand-600" : "bg-accent-50 text-accent-600"}`} aria-label={h ? "يوجد" : "لا يوجد"}>{h ? "✓" : "✕"}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
   );
 }

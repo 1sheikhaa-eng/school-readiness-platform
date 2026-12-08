@@ -2,15 +2,22 @@
 
 @theme {
   --font-sans: var(--font-arabic), "Segoe UI", Tahoma, sans-serif;
-  --color-brand-50: #eef6f7;
-  --color-brand-100: #d5e9ec;
-  --color-brand-600: #1d6b78;
-  --color-brand-700: #175661;
-  --color-brand-900: #0f2f37;
-  --color-ink: #1d2430;
-  --color-muted: #5b6575;
-  --color-line: #e3e7ee;
-  --color-surface: #f6f8fb;
+  /* ألوان شعار المدرسة: الأخضر الداكن والفيروزي والوردي */
+  --color-brand-50: #eff7f6;
+  --color-brand-100: #d7ecea;
+  --color-brand-200: #b2dbd7;
+  --color-brand-500: #2aa19c;
+  --color-brand-600: #1d8580;
+  --color-brand-700: #1b625d;
+  --color-brand-900: #1b4842;
+  --color-accent-50: #fcf1f6;
+  --color-accent-100: #f8dce9;
+  --color-accent-500: #d4558d;
+  --color-accent-600: #b9447a;
+  --color-ink: #26332f;
+  --color-muted: #64716d;
+  --color-line: #e4ecea;
+  --color-surface: #f6f9f8;
 }
 
 html, body { background: var(--color-surface); color: var(--color-ink); }

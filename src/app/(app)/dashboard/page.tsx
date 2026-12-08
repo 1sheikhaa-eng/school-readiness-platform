@@ -82,23 +82,23 @@ export default async function Dashboard() {
 
   return (
     <>
-      <section className="mb-6 overflow-hidden rounded-3xl bg-gradient-to-l from-brand-900 via-brand-700 to-emerald-600 p-6 text-white shadow-lg">
+      <section className="mb-6 overflow-hidden rounded-3xl border border-brand-100 bg-gradient-to-l from-brand-50 via-white to-accent-50 p-6 text-ink shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div>
-            <p className="text-sm text-white/80">{cycle.name}</p>
-            <h1 className="mt-1 text-2xl font-bold lg:text-3xl">مركز قيادة التقويم والجودة</h1>
-            <p className="mt-2 text-sm text-white/85">{schools.map((s) => s.name_ar).join(" · ")}</p>
+            <p className="text-sm text-brand-600">{cycle.name}</p>
+            <h1 className="mt-1 text-2xl font-bold text-brand-900 lg:text-3xl">مركز قيادة التقويم والجودة</h1>
+            <p className="mt-2 text-sm text-muted">{schools.map((s) => s.name_ar).join(" · ")}</p>
             <div className="mt-4 flex flex-wrap gap-2 text-sm">
-              <Link href="/followup" className="rounded-full bg-white px-4 py-1.5 font-medium text-brand-900 hover:bg-white/90">📣 النواقص حسب الجهة</Link>
-              <Link href="/review" className="rounded-full bg-white/15 px-4 py-1.5 hover:bg-white/25">✅ مراجعة الشواهد ({awaitingReview.length + awaitingApproval.length})</Link>
-              <a href="https://www.vision2030.gov.sa/ar/" target="_blank" rel="noopener noreferrer" className="rounded-full bg-white/15 px-4 py-1.5 hover:bg-white/25">🇸🇦 رؤية 2030</a>
+              <Link href="/followup" className="rounded-full bg-brand-600 px-4 py-1.5 font-medium text-white hover:bg-brand-700">📣 النواقص حسب الجهة</Link>
+              <Link href="/review" className="rounded-full border border-brand-100 bg-white px-4 py-1.5 text-brand-700 hover:bg-brand-50">✅ مراجعة الشواهد ({awaitingReview.length + awaitingApproval.length})</Link>
+              <a href="https://www.vision2030.gov.sa/ar/" target="_blank" rel="noopener noreferrer" className="rounded-full border border-brand-100 bg-white px-4 py-1.5 text-brand-700 hover:bg-brand-50">🇸🇦 رؤية 2030</a>
             </div>
           </div>
           <div className="flex gap-4">
             <Ring value={complex.mean} label="الجاهزية" />
             {daysToVisit !== null && daysToVisit >= 0 && (
-              <div className="grid h-28 w-28 place-items-center rounded-full bg-white/10 text-center ring-4 ring-white/20">
-                <div><div className="num text-3xl font-bold">{daysToVisit}</div><div className="text-xs text-white/80">يوما للزيارة</div></div>
+              <div className="grid h-28 w-28 place-items-center rounded-full bg-accent-50 text-center ring-4 ring-accent-100">
+                <div><div className="num text-3xl font-bold text-accent-600">{daysToVisit}</div><div className="text-xs text-muted">يوما للزيارة</div></div>
               </div>
             )}
           </div>
@@ -186,9 +186,9 @@ export default async function Dashboard() {
 function Ring({ value, label }: { value: number | null; label: string }) {
   const v = value ?? 0;
   return (
-    <div className="grid h-28 w-28 place-items-center rounded-full" style={{ background: `conic-gradient(#fde68a ${v * 3.6}deg, rgba(255,255,255,.15) 0)` }} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={label}>
-      <div className="grid h-[5.5rem] w-[5.5rem] place-items-center rounded-full bg-brand-900/80 text-center">
-        <div><div className="num text-2xl font-bold">{pct(value)}</div><div className="text-xs text-white/80">{label}</div></div>
+    <div className="grid h-28 w-28 place-items-center rounded-full" style={{ background: `conic-gradient(#2aa19c ${v * 3.6}deg, #d7ecea 0)` }} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={label}>
+      <div className="grid h-[5.5rem] w-[5.5rem] place-items-center rounded-full bg-white text-center">
+        <div><div className="num text-2xl font-bold text-brand-900">{pct(value)}</div><div className="text-xs text-muted">{label}</div></div>
       </div>
     </div>
   );

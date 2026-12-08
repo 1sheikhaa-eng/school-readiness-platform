@@ -48,20 +48,21 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
 }
 
 const STAT_ACCENT: Record<Tone, string> = {
-  neutral: "from-brand-600 to-teal-500",
-  info: "from-sky-500 to-blue-600",
-  good: "from-emerald-500 to-teal-500",
-  warn: "from-amber-400 to-orange-500",
-  bad: "from-rose-500 to-pink-600",
+  neutral: "bg-brand-100 text-brand-700",
+  info: "bg-sky-100 text-sky-700",
+  good: "bg-emerald-100 text-emerald-700",
+  warn: "bg-amber-100 text-amber-700",
+  bad: "bg-accent-100 text-accent-600",
 };
+const STAT_BAR: Record<Tone, string> = { neutral: "bg-brand-200", info: "bg-sky-200", good: "bg-emerald-200", warn: "bg-amber-200", bad: "bg-accent-100" };
 
 export function Stat({ label, value, hint, tone = "neutral", href, icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; href?: string; icon?: string }) {
   const body = (
     <div className="relative h-full overflow-hidden rounded-2xl border border-line bg-white p-4 shadow-sm transition hover:shadow-md">
-      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-l ${STAT_ACCENT[tone]}`} />
+      <div className={`absolute inset-x-0 top-0 h-1 ${STAT_BAR[tone]}`} />
       <div className="flex items-start justify-between gap-2">
         <div className="text-xs text-muted">{label}</div>
-        {icon && <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${STAT_ACCENT[tone]} text-lg text-white shadow-sm`} aria-hidden>{icon}</span>}
+        {icon && <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${STAT_ACCENT[tone]} text-lg`} aria-hidden>{icon}</span>}
       </div>
       <div className="num mt-1 text-right text-2xl font-bold text-brand-900">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
