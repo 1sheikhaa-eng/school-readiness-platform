@@ -75,6 +75,10 @@ export default async function SetupCheck() {
     return c ?? 0;
   };
   rows.push(await safe("جداول قاعدة البيانات", async () => { await count("audit_log"); return [true, "موجودة"]; }));
+  rows.push(await safe("سرعة الاتصال بقاعدة البيانات", async () => {
+    const ms = await fastest(() => count("schools"));
+    return [ms < 120, `${ms} ملّي ثانية للطلب · منطقة خادم المنصة: ${process.env.VERCEL_REGION ?? "غير معروفة"}${ms >= 120 ? " · الخادم بعيد عن قاعدة البيانات: اجعلي منطقة Vercel نفس منطقة Supabase" : ""}`];
+  }));
   rows.push(await safe("المستخدمون", async () => { const c = await count("profiles"); return [c > 0, `${c} مستخدم`]; }));
   rows.push(await safe("صلاحية قائدة الجودة", async () => { const c = await count("role_assignments", (q) => q.eq("role", "quality_lead")); return [c > 0, c ? `${c} حساب` : "لا يوجد حساب بصلاحية quality_lead"]; }));
   rows.push(await safe("المدارس", async () => { const c = await count("schools"); return [c > 0, c ? `${c} مدرسة` : "لم يُشغَّل ملف التعبئة الأولية"]; }));
@@ -142,4 +146,15 @@ export default async function SetupCheck() {
       </div>
     </main>
   );
+}
+
+/** أسرع زمن من ثلاث محاولات، بالملّي ثانية */
+async function fastest(fn: () => Promise<unknown>) {
+  const t: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const s0 = performance.now();
+    await fn();
+    t.push(Math.round(performance.now() - s0));
+  }
+  return Math.min(...t);
 }

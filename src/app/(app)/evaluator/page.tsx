@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { inviteUser } from "../settings/actions";
@@ -5,6 +6,7 @@ import { Badge, Card, Field, input, Notice, PageHeader, Stat } from "@/component
 import { hasAnyScope, MANAGERS, requireUser } from "@/lib/auth";
 import { EVIDENCE_CLASS_LABELS } from "@/lib/labels";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { VisionAlignment } from "@/components/vision";
 
 export const maxDuration = 60;
 
@@ -58,6 +60,8 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
           <div className="flex gap-2">{schools!.map((s) => <Link key={s.id} href={{ pathname: "/evaluator", query: { school: s.id } }} className={`rounded-full border px-3 py-1 text-sm ${s.id === school.id ? "border-brand-600 bg-brand-50" : "border-line"}`}>{s.name_ar}</Link>)}</div>
         ) : undefined}
       />
+      <div className="mb-6 flex items-center gap-4 rounded-2xl border border-line bg-white p-4"><Image src="/logo.png" alt="شعار المدرسة" width={640} height={346} unoptimized className="h-auto w-40" /><div><div className="text-lg font-bold text-brand-900">{school.name_ar}</div><div className="text-sm text-muted">{cycle?.name}</div></div></div>
+      <div className="mb-6"><VisionAlignment approvedByCode={new Map(ind.map((n) => [n.official_code ?? "", (byNode.get(n.id) ?? []).length]))} /></div>
 
       {isPreview && (
         <Card title="🔑 حساب المقيّم الخارجي من هيئة تقويم التعليم والتدريب" className="mb-6">

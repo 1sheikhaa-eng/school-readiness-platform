@@ -19,7 +19,7 @@ describe("followup parties", () => {
   it("builds a message listing the gaps", () => {
     const r: PartyReport = {
       party: health,
-      indicators: [{ code: "3-2-1-3", text: "يظهر المتعلمون التزاما بالممارسات الصحية", strength: "none", external: [],
+      indicators: [{ code: "3-2-1-3", text: "يظهر المتعلمون التزاما بالممارسات الصحية", strength: "none", external: [], practices: ["خطة معتمدة لتعزيز الممارسات الصحية"], responsible: "الموجه الصحي",
         items: itemStates(["الحالات الصحية", "الموجه الصحي", "متابعة مقصف المدرسة"], [], ["الصحه/الموجه الصحي 1448"].map(normalizeText)) }],
       records: [{ title: "الموجه الصحي", status: "not_checked", hasFiles: false }],
       plan: { files: 0, plan: false, schedule: false },
@@ -68,8 +68,10 @@ describe("coverage", () => {
 });
 
 it("prints a sample", async () => {
-  const { buildMessage: b, itemStates: s, PARTIES: P } = await import("./parties");
-  const m = b({ party: P[0], indicators: [{ code: "3-2-1-3", text: "يظهر المتعلمون التزامًا بالممارسات الصحية السليمة.", strength: "none", external: [], items: s(["الحالات الصحية", "الأنشطة والبرامج", "الموجه الصحي", "متابعة مقصف المدرسة"], [], []) }],
+  const { buildMessage: b, itemStates: s, mergeItems: mi, PARTIES: P } = await import("./parties");
+  const { SCHOOL_GUIDE: G } = await import("./school-guide");
+  const g = G["3-2-1-3"];
+  const m = b({ party: P[0], indicators: [{ code: "3-2-1-3", text: "يظهر المتعلمون التزامًا بالممارسات الصحية السليمة.", strength: "none", external: [], practices: g.practices, responsible: g.responsible, items: s(mi(g.records, ["الحالات الصحية", "الأنشطة والبرامج", "الموجه الصحي", "متابعة مقصف المدرسة"]), [], []) }],
     records: [{ title: "الموجه الصحي", status: "not_checked", hasFiles: false }], plan: { files: 0, plan: false, schedule: false }, committees: [] }, "متوسطة الأبناء", "الثلاثاء 15 ديسمبر");
   if (process.env.SHOW) console.log(m);
 });

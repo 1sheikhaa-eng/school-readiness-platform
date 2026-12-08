@@ -3,6 +3,7 @@ import { ActionForm } from "@/components/action-form";
 import { Badge, btnGhost, Card, Field, input, Notice, PageHeader, SchoolPicker, type Tone } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { loadContext, pickSchool } from "@/lib/data/context";
+import { fetchAll } from "@/lib/data/fetch-all";
 import { normalizeText, tokens } from "@/lib/text/normalize";
 import { addMeeting, addMembers, removeMember, saveCommittee, setDecision, updateRecord } from "./actions";
 
@@ -37,15 +38,10 @@ export default async function AdminFilePage({ searchParams }: { searchParams: Pr
   const [{ data: records }, { data: committees }, docsAll] = await Promise.all([
     db.from("admin_records").select("*").eq("school_id", school.id).order("sort_order"),
     db.from("committees").select("*, members:committee_members(*), meetings:committee_meetings(*, decisions:meeting_decisions(*))").eq("school_id", school.id).order("name"),
-    (async () => {
-      const out: Doc[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data } = await db.from("documents").select("id, name, folder_path").or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)").range(from, from + 999);
-        out.push(...((data ?? []) as Doc[]));
-        if (!data || data.length < 1000) break;
-      }
-      return out;
-    })(),
+    fetchAll<Doc>(
+      () => db.from("documents").select("id", { count: "exact", head: true }).or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)"),
+      (a, b) => db.from("documents").select("id, name, folder_path").or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)").order("id").range(a, b),
+    ),
   ]);
   if (records === null) return <Notice tone="warn">جداول الملف الإداري غير موجودة بعد: شغّلي ملف «تحديث-قاعدة-البيانات-2.sql» في Supabase.</Notice>;
   const hay = new Map(docsAll.map((d) => [d.id, normalizeText(`${d.folder_path ?? ""} ${d.name}`)]));

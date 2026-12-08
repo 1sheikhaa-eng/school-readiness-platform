@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Badge, Notice, PageHeader, SchoolPicker } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { loadContext, pickSchool } from "@/lib/data/context";
+import { fetchAll } from "@/lib/data/fetch-all";
 import { HINTS, teacherOf } from "@/lib/evidence/propose";
-import { buildMessage, dueInDays, gapCount, itemStates, needsFromParty, PARTIES, planAndSchedule, STRENGTH, strengthOf, TEACHER_CODES, teacherNeeds, type PartyReport, type TeacherMatrix } from "@/lib/followup/parties";
+import { SCHOOL_GUIDE, TEAM_FORMS } from "@/lib/followup/school-guide";
+import { buildMessage, dueInDays, gapCount, itemFound, itemStates, mergeItems, needsFromParty, PARTIES, planAndSchedule, STRENGTH, strengthOf, TEACHER_CODES, teacherNeeds, type PartyReport, type TeacherMatrix } from "@/lib/followup/parties";
 import { normalizeText, tokens } from "@/lib/text/normalize";
 import { ShareMessage } from "./share";
 
@@ -11,16 +13,6 @@ export const maxDuration = 60;
 
 type Doc = { id: string; name: string; folder_path: string | null; school_id: string | null };
 type Link_ = { node_id: string; status: string; document_id: string };
-
-async function pages<T>(q: (a: number, b: number) => PromiseLike<{ data: T[] | null }>) {
-  const out: T[] = [];
-  for (let a = 0; ; a += 1000) {
-    const { data } = await q(a, a + 999);
-    out.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
-  return out;
-}
 
 const GENERIC = new Set(["ملف", "سجل", "نظام", "بيانات", "من", "مع", "عينه", "للمتعلمين", "متابعه"].map(normalizeText));
 function recordHasFiles(title: string, hay: string[]) {
@@ -37,8 +29,14 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
 
   const [{ data: nodes }, links, docs, { data: records }, { data: committees }, ext] = await Promise.all([
     db.from("standard_nodes").select("id, official_code, official_text, potential_evidence, reqs:indicator_requirements(description, sort_order)").eq("framework_id", cycle.framework_id).eq("level", "indicator"),
-    pages<Link_>((a, b) => db.from("evidence_links").select("node_id, status, document_id").eq("school_id", school.id).neq("status", "rejected").order("id").range(a, b)),
-    pages<Doc>((a, b) => db.from("documents").select("id, name, folder_path, school_id").or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)").order("id").range(a, b)),
+    fetchAll<Link_>(
+      () => db.from("evidence_links").select("id", { count: "exact", head: true }).eq("school_id", school.id).neq("status", "rejected"),
+      (a, b) => db.from("evidence_links").select("node_id, status, document_id").eq("school_id", school.id).neq("status", "rejected").order("id").range(a, b),
+    ),
+    fetchAll<Doc>(
+      () => db.from("documents").select("id", { count: "exact", head: true }).or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)"),
+      (a, b) => db.from("documents").select("id, name, folder_path, school_id").or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)").order("id").range(a, b),
+    ),
     db.from("admin_records").select("title, status, owner_suggested").eq("school_id", school.id),
     db.from("committees").select("name, members:committee_members(id), meetings:committee_meetings(id, status)").eq("school_id", school.id),
     db.from("external_sources").select("name, related_codes, school_id").or(`school_id.eq.${school.id},school_id.is.null`),
@@ -92,9 +90,17 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     indicators: party.codes.filter((c) => byCode.has(c)).map((code) => {
       const n = byCode.get(code)!;
       const c = cnt.get(n.id) ?? { a: 0, p: 0 };
-      return { code, text: n.official_text as string, strength: strengthOf(c.a, c.p), external: extFor(code), items: itemStates(itemsOf(n), linkedHay.get(n.id) ?? [], hay) };
+      const g = SCHOOL_GUIDE[code];
+      return {
+        code, text: n.official_text as string, strength: strengthOf(c.a, c.p), external: extFor(code),
+        items: itemStates(mergeItems(g?.records ?? [], itemsOf(n)), linkedHay.get(n.id) ?? [], hay),
+        practices: g?.practices ?? [], responsible: g?.responsible ?? "",
+      };
     }),
-    records: (records ?? []).filter((r) => party.ownerPattern.test(r.owner_suggested ?? "")).map((r) => ({ title: r.title, status: r.status, hasFiles: recordHasFiles(r.title, hay) })),
+    records: [
+      ...(records ?? []).filter((r) => party.ownerPattern.test(r.owner_suggested ?? "")).map((r) => ({ title: r.title, status: r.status, hasFiles: recordHasFiles(r.title, hay) })),
+      ...(party.key === "leadership" ? TEAM_FORMS.map((f) => ({ title: f, status: "not_checked", hasFiles: itemFound(f, hay) })) : []),
+    ],
     plan: planAndSchedule(party, hay),
     committees: (committees ?? []).filter((c) => party.committees.includes(c.name)).map((c) => ({ name: c.name, members: (c.members as unknown[]).length, meetings: (c.meetings as { status: string }[]).filter((m) => m.status === "held").length })),
     ...(party.key === "academic" ? { teacherMatrix: matrix } : {}),
@@ -149,12 +155,19 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
                             <Link href={`/indicators/${byCode.get(i.code)!.id}?school=${school.id}`} className="hover:underline"><span className="num font-semibold">{i.code}</span> {i.text.length > 80 ? `${i.text.slice(0, 80)}…` : i.text}</Link>
                             <span className="flex shrink-0 flex-col items-end gap-1"><Badge tone={STRENGTH[i.strength].tone}>{STRENGTH[i.strength].label}</Badge>{i.external.map((e) => <span key={e} className="text-[11px] text-brand-700">🔗 {e}</span>)}</span>
                           </div>
+                          {i.responsible && <p className="mt-1 text-[11px] text-muted">المسؤول: {i.responsible}</p>}
                           {i.items.length > 0 && (
                             <ul className="mt-1.5 flex flex-wrap gap-1">
                               {i.items.map((x) => (
                                 <li key={x.item} className={`rounded-full border px-2 py-0.5 text-[11px] ${ITEM[x.state].cls}`} title={ITEM[x.state].label}>{ITEM[x.state].icon} {x.item}</li>
                               ))}
                             </ul>
+                          )}
+                          {i.practices.length > 0 && (
+                            <details className="mt-1.5">
+                              <summary className="cursor-pointer text-[11px] text-brand-700">ما يجب أن تُظهره الشواهد ({i.practices.length})</summary>
+                              <ul className="mt-1 list-disc space-y-0.5 pr-5 text-xs leading-6 text-muted">{i.practices.map((p) => <li key={p}>{p}</li>)}</ul>
+                            </details>
                           )}
                         </li>
                       ))}

@@ -89,16 +89,32 @@ export interface IndicatorReport {
   strength: Strength;
   external: string[];
   items: { item: string; state: ItemState }[];
+  practices: string[];
+  responsible: string;
+}
+
+/** يدمج سجلات المدرسة مع الشواهد المحتملة في دليل الهيئة، بلا تكرار */
+export function mergeItems(schoolRecords: string[], official: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of [...schoolRecords, ...official]) {
+    const k = keyOf(x);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(x);
+  }
+  return out;
 }
 
 /** الكلمات العامة لا تكفي لإثبات أن الشاهد موجود */
 const ITEM_GENERIC = new Set(
-  ["عينه", "نماذج", "نموذج", "تقرير", "تقارير", "عن", "ملف", "متابعه", "شواهد", "المدرسه", "مدرسه", "المتعلمين", "المتعلم", "الطلاب", "الطالب", "المنفذه", "فعليا", "الخاصه", "المرتبطه", "بواقع", "حياتهم", "مدير", "مدى", "تقدمها", "اعداد"].map(normalizeText),
+  ["سجل", "عينه", "نماذج", "نموذج", "تقرير", "تقارير", "عن", "ملف", "متابعه", "شواهد", "المدرسه", "مدرسه", "المتعلمين", "المتعلم", "الطلاب", "الطالب", "المنفذه", "فعليا", "الخاصه", "المرتبطه", "بواقع", "حياتهم", "مدير", "مدى", "تقدمها", "اعداد"].map(normalizeText),
 );
 function itemKeys(item: string) {
   const t = normalizeText(item).split(" ").filter((w) => w.length > 2 && !ITEM_GENERIC.has(w)).map((w) => (w.startsWith("ال") && w.length > 4 ? w.slice(2) : w));
   return [...new Set(t)].sort((a, b) => b.length - a.length).slice(0, 2);
 }
+const keyOf = (x: string) => itemKeys(x).sort().join(" ") || normalizeText(x);
 export function itemFound(item: string, hay: string[]) {
   const k = itemKeys(item);
   return k.length > 0 && hay.some((h) => k.every((x) => h.includes(x)));
@@ -186,7 +202,10 @@ const FORMATS: [RegExp, string, string][] = [
 const formOf = (item: string) => FORMATS.find(([re]) => re.test(item))?.[1];
 export function formatsFor(items: string[]) {
   const out = new Map<string, string>();
-  for (const it of items) for (const [re, name, how] of FORMATS) if (re.test(it)) out.set(name, how);
+  for (const it of items) {
+    const f = FORMATS.find(([re]) => re.test(it));
+    if (f) out.set(f[1], f[2]);
+  }
   return [...out.entries()];
 }
 
@@ -213,11 +232,17 @@ export function buildMessage(r: PartyReport, schoolName: string, due: string) {
     if (!needsFromParty(i) && !t) continue;
     n++;
     ind.push(`${n}) المؤشر ${i.code}: ${short(i.text)}`);
+    if (i.responsible) ind.push(`   المسؤول: ${i.responsible}`);
     if (miss.length) {
-      for (const m of miss) { const f = formOf(m); ind.push(f ? `   - ${m} (${f})` : `   - ${m}`); asked.add(normalizeText(m)); }
+      ind.push("   المطلوب رفعه:");
+      for (const m of miss) { const f = /^سجل/.test(m) ? undefined : formOf(m); ind.push(f ? `   - ${m} (${f})` : `   - ${m}`); asked.add(keyOf(m)); }
       all.push(...miss);
     }
     else if (!i.items.length) ind.push("   - شواهد تثبت تحقق المؤشر في الواقع (وثيقة أو تقرير مع صور)");
+    if (i.practices.length && needsFromParty(i)) {
+      ind.push("   ويُراعى أن تُظهر الشواهد:");
+      ind.push(...i.practices.slice(0, 3).map((p) => `   • ${short(p, 110)}`));
+    }
     if (i.external.length) ind.push(`   (يمكن الاستفادة من: ${i.external.join("، ")})`);
     if (t) ind.push(t.general ? "   المطلوب من: أغلب المعلمات" : `   المطلوب من: ${t.lacking.join("، ")}`);
   }
@@ -228,7 +253,7 @@ export function buildMessage(r: PartyReport, schoolName: string, due: string) {
     if (!c.members) other.push(`- تشكيل ${c.name} وأسماء العضوات وصفاتهن.`);
     if (!c.meetings) other.push(`- محاضر اجتماعات ${c.name}.`);
   }
-  for (const x of r.records.filter((x) => (x.status === "missing" || (x.status !== "present" && !x.hasFiles)) && !asked.has(normalizeText(x.title)))) {
+  for (const x of r.records.filter((x) => (x.status === "missing" || (x.status !== "present" && !x.hasFiles)) && !asked.has(keyOf(x.title)))) {
     other.push(`- ملف «${x.title}» كما في دليل ملفات المدرسة.`);
     all.push(x.title);
   }

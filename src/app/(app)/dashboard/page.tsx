@@ -37,14 +37,18 @@ export default async function Dashboard() {
   const assessed = applicable.filter((x) => ["estimated", "proven_zero"].includes(x.score.effectiveState));
 
   const [docs, ev, gapsRes, tasksRes, ownersRes, alertsRes] = await Promise.all([
-    db.from("documents").select("status, duplicate_of"),
+    Promise.all([
+      db.from("documents").select("id", { count: "exact", head: true }).eq("status", "extracted"),
+      db.from("documents").select("id", { count: "exact", head: true }).not("duplicate_of", "is", null),
+      db.from("documents").select("id", { count: "exact", head: true }).eq("status", "inaccessible"),
+    ]),
     db.from("evidence_links").select("id, status, needs_rereview, created_at, updated_at, classification, document:documents(name), node:standard_nodes(official_code, official_text)"),
     db.from("gaps").select("id, title, severity, urgency, impact, due_date, status, school_id, owner:profiles!gaps_owner_id_fkey(full_name), node:standard_nodes(official_code, official_text, is_critical)").in("status", ["open", "in_progress"]),
     db.from("tasks").select("id, title, due_date, status, owner:profiles!tasks_owner_id_fkey(full_name)").not("status", "in", "(done,cancelled)"),
     db.from("indicator_owners").select("node_id, school_id"),
     db.from("alerts").select("*").eq("status", "open").order("created_at", { ascending: false }).limit(8),
   ]);
-  const D = docs.data ?? [];
+  const [docExtracted, docDup, docInacc] = docs.map((r) => r.count ?? 0);
   const E = ev.data ?? [];
   const G = gapsRes.data ?? [];
   const T = tasksRes.data ?? [];
@@ -73,7 +77,7 @@ export default async function Dashboard() {
     evidenceNeedsRereview: rereview.map((e) => ({ id: e.id, documentName: (e.document as unknown as { name: string }).name, indicatorLabel: nodeLabel(asNode(e.node)) })),
     criticalIndicatorsNotAssessed: applicable.filter((x) => x.isCritical && x.score.effectiveState !== "estimated").map((x) => ({ nodeId: x.nodeId, label: x.label, schoolName: x.schoolName })),
     indicatorsWithoutOwner: perSchool.reduce((a, p) => a + p.scored.filter((x) => !owned.has(`${x.nodeId}:${p.school.id}`)).length, 0),
-    inaccessibleDocuments: D.filter((d) => d.status === "inaccessible").length,
+    inaccessibleDocuments: docInacc,
     impactMissingIndicators: noImpact.length,
     assessedRatio: applicable.length ? Math.round((assessed.length / applicable.length) * 1000) / 10 : null,
   });
@@ -111,7 +115,7 @@ export default async function Dashboard() {
         <Stat icon="🧱" tone="info" label="اكتمال الشواهد" value={pct(avg(applicable.map((x) => x.score.completeness.value)))} hint="متوسط المؤشرات المحسوبة" />
         <Stat icon="💎" tone="good" label="جودة الشواهد" value={pct(avg(applicable.map((x) => x.score.quality.value)))} />
         <Stat icon="📈" label="مؤشرات مقوّمة بلا إثبات أثر" value={noImpact.length} tone={noImpact.length ? "warn" : "neutral"} href="/indicators?filter=no-impact" />
-        <Stat icon="📄" tone="info" label="وثائق محللة" value={D.filter((d) => d.status === "extracted").length} hint={`${D.filter((d) => d.duplicate_of).length} مكررة · ${D.filter((d) => d.status === "inaccessible").length} يتعذر الوصول`} href="/evidence" />
+        <Stat icon="📄" tone="info" label="وثائق محللة" value={docExtracted} hint={`${docDup} مكررة · ${docInacc} يتعذر الوصول`} href="/evidence" />
         <Stat icon="🧩" label="فجوات حرجة مفتوحة" value={critGaps.length} tone={critGaps.length ? "bad" : "neutral"} href="/gaps" />
         <Stat icon="⏰" label="مهام متأخرة" value={overdue.length} tone={overdue.length ? "bad" : "neutral"} href="/tasks?filter=overdue" />
         <Stat icon="📅" tone="info" label="مستحقة هذا الأسبوع" value={dueWeek.length} href="/tasks" />

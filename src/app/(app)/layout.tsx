@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { VisionStrip } from "@/components/vision";
 import Link from "next/link";
 import { signOut } from "../login/actions";
 import { APPROVERS, hasAnyScope, hasRole, MANAGERS, REVIEWERS, requireUser, type Role } from "@/lib/auth";
@@ -29,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <nav aria-label="القائمة الرئيسة" className="no-print border-b border-line bg-white lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-l">
         <div className="p-5">
           <Link href="/" className="block">
-            <Image src="/logo.png" alt="شعار متوسطة وثانوية الأبناء بكلية الملك عبدالعزيز الحربية" width={640} height={346} priority className="mx-auto h-auto w-44" />
+            <Image src="/logo.png" alt="شعار متوسطة وثانوية الأبناء بكلية الملك عبدالعزيز الحربية" width={640} height={346} priority unoptimized className="mx-auto h-auto w-44" />
             <span className="mt-2 block text-center text-sm font-bold text-brand-900">منصة الجاهزية للاعتماد المدرسي</span>
           </Link>
           <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-center text-xs leading-5 text-muted">{user.fullName}<br />{roles || "لا توجد أدوار مسندة"}</p>
@@ -54,7 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </a>
         </div>
       </nav>
-      <main className="min-w-0 flex-1 p-4 lg:p-8">{children}</main>
+      <main className="min-w-0 flex-1 p-4 lg:p-8">{children}<footer className="no-print mt-10"><VisionStrip /></footer></main>
     </div>
   );
 }
