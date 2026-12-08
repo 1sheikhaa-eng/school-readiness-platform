@@ -19,6 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/drive", label: "ربط Google Drive", show: hasRole(user, [...MANAGERS, "tech_admin"]) },
     { href: "/settings", label: "الهيكل والمستخدمون", show: hasRole(user, [...MANAGERS, "tech_admin"]) },
     { href: "/audit", label: "السجل الرقابي", show: hasRole(user, APPROVERS) },
+    { href: "/evaluator", label: hasAnyScope(user, ["external_evaluator"]) ? "ملف المدرسة" : "معاينة بوابة المقيّم الخارجي", show: hasAnyScope(user, ["external_evaluator", ...MANAGERS, "school_principal"]) },
     { href: "/account", label: "حسابي", show: true },
   ];
   const roles = [...new Set(user.assignments.map((a) => ROLE_LABELS[a.role]))].join("، ");

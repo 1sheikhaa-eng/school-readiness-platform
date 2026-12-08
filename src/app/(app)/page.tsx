@@ -8,6 +8,7 @@ export default async function Home() {
   if (hasAnyScope(user, [...REVIEWERS, "advisor"])) redirect("/dashboard");
   if (hasAnyScope(user, ["team_member", "teacher"])) redirect("/tasks?mine=1");
   if (hasAnyScope(user, ["tech_admin"])) redirect("/drive");
+  if (hasAnyScope(user, ["external_evaluator"])) redirect("/evaluator");
   return (
     <>
       <PageHeader title="مرحبا" />
