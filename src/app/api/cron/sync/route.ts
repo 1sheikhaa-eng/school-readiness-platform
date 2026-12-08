@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { processPending, syncRoot } from "@/lib/drive/sync";
+import { processOcr, processPending, syncRoot } from "@/lib/drive/sync";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /** مزامنة دورية (Vercel Cron) محمية بـ CRON_SECRET */
 export async function GET(req: Request) {
@@ -19,5 +19,6 @@ export async function GET(req: Request) {
     }
   }
   const processed = await processPending(db, 15);
-  return NextResponse.json({ roots: out, processed: processed.length });
+  const ocr = await processOcr(db, 150_000);
+  return NextResponse.json({ roots: out, processed: processed.length, ocr });
 }

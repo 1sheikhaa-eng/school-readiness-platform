@@ -347,3 +347,86 @@ export async function refreshDuplicates(db: SupabaseClient, schoolId: string | n
   }
   return dups.size;
 }
+
+/**
+ * قراءة ضوئية للصور والملفات الممسوحة على دفعات ضمن مهلة زمنية.
+ * تُنشأ نسخة جديدة بالنص المقروء، وتُحدَّث الاقتراحات غير المعتمدة لتشير إليها.
+ */
+export async function processOcr(db: SupabaseClient, budgetMs = 240_000) {
+  const { ocrImage, ocrScannedPdf } = await import("./ocr");
+  const started = Date.now();
+  const { data: docs } = await db
+    .from("documents")
+    .select("id, school_id, drive_file_id, name, mime_type, size_bytes, root:drive_roots(connection:drive_connections(refresh_token_enc))")
+    .eq("status", "needs_ocr")
+    .or("status_detail.is.null,status_detail.not.like.OCR:*")
+    .order("first_seen_at")
+    .limit(60);
+  let done = 0;
+  for (const d of docs ?? []) {
+    if (Date.now() - started > budgetMs) break;
+    const mime = d.mime_type as string;
+    const isPdf = mime === "application/pdf" || mime === "application/vnd.google-apps.presentation";
+    if (!mime.startsWith("image/") && !isPdf) {
+      await db.from("documents").update({ status_detail: "OCR: نوع لا يُقرأ ضوئيا" }).eq("id", d.id);
+      continue;
+    }
+    try {
+      const enc = (d.root as unknown as { connection: { refresh_token_enc: string } }).connection.refresh_token_enc;
+      const drive = driveForRefreshToken(enc);
+      const r = mime === "application/vnd.google-apps.presentation"
+        ? await drive.files.export({ fileId: d.drive_file_id as string, mimeType: "application/pdf" }, { responseType: "arraybuffer" })
+        : await drive.files.get({ fileId: d.drive_file_id as string, alt: "media", supportsAllDrives: true }, { responseType: "arraybuffer" });
+      const buf = Buffer.from(r.data as ArrayBuffer);
+      const pages = isPdf ? await ocrScannedPdf(buf) : [await ocrImage(buf)];
+      const full = pages.map((p) => p.text).join("\n\n");
+      const norm = normalizeText(full);
+      const words = norm ? norm.split(" ").length : 0;
+      const conf = pages.length ? pages.reduce((a, p) => a + p.confidence, 0) / pages.length / 100 : 0;
+      const meta = await drive.files.get({ fileId: d.drive_file_id as string, fields: "md5Checksum,modifiedTime", supportsAllDrives: true });
+      const { data: ver, error } = await db
+        .from("document_versions")
+        .insert({
+          document_id: d.id,
+          drive_modified_at: meta.data.modifiedTime,
+          drive_md5: meta.data.md5Checksum ?? null,
+          content_hash: sha256(norm),
+          simhash: simhash(full),
+          page_texts: pages.map((p) => p.text),
+          page_count: pages.length,
+          word_count: words,
+          language: detectLanguage(full),
+          extraction_method: "ocr:tesseract",
+          extraction_confidence: Math.round(conf * 100) / 100,
+          search_text: normalizeText(`${d.name} ${full}`).slice(0, 500_000),
+        })
+        .select("id")
+        .single();
+      if (error) throw error;
+      const ok = words >= 5 && conf >= 0.4;
+      await db
+        .from("documents")
+        .update({
+          current_version_id: ver.id,
+          status: ok ? "extracted" : "needs_ocr",
+          status_detail: ok ? null : "OCR: لا يوجد نص واضح (صورة فوتوغرافية غالبا) — يُعتمد على اسمها ومجلدها",
+        })
+        .eq("id", d.id);
+      // الاقتراحات غير المعتمدة كانت مبنية على الاسم فقط: تُنقل إلى النسخة المقروءة
+      await db.from("evidence_links").update({ version_id: ver.id }).eq("document_id", d.id).in("status", ["draft", "returned"]);
+      done++;
+    } catch (e) {
+      const code = httpStatus(e);
+      await db
+        .from("documents")
+        .update({ status_detail: `OCR: تعذرت القراءة (${code ?? (e as Error).message?.slice(0, 120) ?? "خطأ"})` })
+        .eq("id", d.id);
+    }
+  }
+  const { count } = await db
+    .from("documents")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "needs_ocr")
+    .or("status_detail.is.null,status_detail.not.like.OCR:*");
+  return { done, remaining: count ?? 0 };
+}

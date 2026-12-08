@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasRole, MANAGERS } from "@/lib/auth";
 import { parseFolderId } from "@/lib/drive/google";
-import { processPending, syncRoot } from "@/lib/drive/sync";
+import { processOcr, processPending, syncRoot } from "@/lib/drive/sync";
 import { runProposals } from "@/lib/evidence/run";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -83,4 +83,9 @@ export async function stepPropose(perIndicator: number): Promise<string> {
   revalidatePath("/evidence");
   revalidatePath("/indicators");
   return `حُلل ${r.documents} ملفا، واقتُرح ${r.proposals} شاهدا من ${r.teachers} معلمة. ${per}`;
+}
+
+export async function stepOcr(): Promise<{ done: number; remaining: number }> {
+  const db = await guard();
+  return processOcr(db, 200_000);
 }

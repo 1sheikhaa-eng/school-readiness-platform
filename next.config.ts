@@ -3,7 +3,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // كل الصفحات خاصة بالمستخدم وحساسة: لا تخزين مؤقت ولا تقديم مسبق لبيانات المدارس
   cacheComponents: false,
-  serverExternalPackages: ["unpdf", "exceljs", "mammoth", "googleapis"],
+  serverExternalPackages: ["unpdf", "exceljs", "mammoth", "googleapis", "tesseract.js", "tesseract.js-core", "sharp"],
+  // ملفات التعرف الضوئي المحلي (العربية والإنجليزية) ومحرك Tesseract
+  outputFileTracingIncludes: {
+    "/drive": ["./ocr-data/**", "./node_modules/tesseract.js/**", "./node_modules/tesseract.js-core/**"],
+    "/api/cron/sync": ["./ocr-data/**", "./node_modules/tesseract.js/**", "./node_modules/tesseract.js-core/**"],
+  },
   experimental: { serverActions: { bodySizeLimit: "10mb" } },
   async headers() {
     return [{

@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { stepExtract, stepPropose, stepSyncRoot } from "./actions";
+import { stepExtract, stepOcr, stepPropose, stepSyncRoot } from "./actions";
 
 /** زر واحد: مزامنة كل المجلدات ← استخراج المحتوى ← اقتراح الشواهد */
 export function RunAll({ roots }: { roots: { id: string; name: string }[] }) {
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [k, setK] = useState(5);
+  const [ocr, setOcr] = useState(true);
   const add = (m: string) => setLog((l) => [...l, m]);
 
   async function run() {
@@ -23,6 +24,14 @@ export function RunAll({ roots }: { roots: { id: string; name: string }[] }) {
         setLog((l) => [...l.filter((x) => !x.startsWith("… ")), `… استُخرج دفعة، المتبقي ${s.remaining}`]);
         if (s.remaining === 0 || s.done === 0) break;
       }
+      if (ocr) {
+        add("⏳ قراءة الصور والملفات الممسوحة ضوئيا (قد يأخذ وقتا)…");
+        for (let i = 0; i < 400; i++) {
+          const s = await stepOcr();
+          setLog((l) => [...l.filter((x) => !x.startsWith("… ق")), `… قُرئ ${s.done} في هذه الدفعة، المتبقي ${s.remaining}`]);
+          if (s.remaining === 0 || s.done === 0) break;
+        }
+      }
       add("⏳ تحليل الملفات واقتراح أقوى الشواهد…");
       add(`✓ ${await stepPropose(k)}`);
       add("انتهى. راجعي الاقتراحات من صفحة المؤشرات واعتمدي المناسب.");
@@ -38,6 +47,9 @@ export function RunAll({ roots }: { roots: { id: string; name: string }[] }) {
         <button onClick={run} disabled={busy || roots.length === 0} className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
           {busy ? "جار التشغيل… لا تغلقي الصفحة" : "تحميل الشواهد واقتراح الربط"}
         </button>
+        <label className="flex items-center gap-1 text-xs text-muted">
+          <input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> قراءة الصور والممسوحة
+        </label>
         <label className="text-xs text-muted">
           أقصى عدد شواهد للمؤشر{" "}
           <select value={k} onChange={(e) => setK(Number(e.target.value))} className="rounded border border-line px-2 py-1">
