@@ -3,7 +3,7 @@ import { Badge, Notice, PageHeader, SchoolPicker } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { loadContext, pickSchool } from "@/lib/data/context";
 import { HINTS, teacherOf } from "@/lib/evidence/propose";
-import { buildMessage, dueInDays, gapCount, PARTIES, planAndSchedule, STRENGTH, strengthOf, TEACHER_CODES, teacherNeeds, type PartyReport, type TeacherMatrix } from "@/lib/followup/parties";
+import { buildMessage, dueInDays, gapCount, itemStates, needsFromParty, PARTIES, planAndSchedule, STRENGTH, strengthOf, TEACHER_CODES, teacherNeeds, type PartyReport, type TeacherMatrix } from "@/lib/followup/parties";
 import { normalizeText, tokens } from "@/lib/text/normalize";
 import { ShareMessage } from "./share";
 
@@ -36,7 +36,7 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
   if (!school || !cycle?.framework_id) return <Notice tone="warn">لا توجد مدرسة أو دورة حالية.</Notice>;
 
   const [{ data: nodes }, links, docs, { data: records }, { data: committees }, ext] = await Promise.all([
-    db.from("standard_nodes").select("id, official_code, official_text").eq("framework_id", cycle.framework_id).eq("level", "indicator"),
+    db.from("standard_nodes").select("id, official_code, official_text, potential_evidence, reqs:indicator_requirements(description, sort_order)").eq("framework_id", cycle.framework_id).eq("level", "indicator"),
     pages<Link_>((a, b) => db.from("evidence_links").select("node_id, status, document_id").eq("school_id", school.id).neq("status", "rejected").order("id").range(a, b)),
     pages<Doc>((a, b) => db.from("documents").select("id, name, folder_path, school_id").or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)").order("id").range(a, b)),
     db.from("admin_records").select("title, status, owner_suggested").eq("school_id", school.id),
@@ -53,6 +53,17 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     if (l.status === "approved") c.a++; else c.p++;
     cnt.set(l.node_id, c);
   }
+  // ملفات كل مؤشر المربوطة، للتحقق من أي الشواهد المحتملة موجودة فعلا
+  const linkedHay = new Map<string, string[]>();
+  for (const l of links) {
+    const d = docById.get(l.document_id);
+    if (d) linkedHay.set(l.node_id, [...(linkedHay.get(l.node_id) ?? []), normalizeText(`${d.folder_path ?? ""} ${d.name}`)]);
+  }
+  const itemsOf = (n: { potential_evidence: string[] | null; reqs: unknown }) => {
+    const pe = (n.potential_evidence ?? []).filter(Boolean);
+    if (pe.length) return pe;
+    return ((n.reqs as { description: string; sort_order: number }[] | null) ?? []).sort((a, b) => a.sort_order - b.sort_order).map((r) => r.description.split(" — ")[0].trim()).filter(Boolean);
+  };
   const extFor = (code: string) => (ext.data ?? []).filter((e) => (e.related_codes as string[]).includes(code)).map((e) => e.name as string);
 
   // المعلمات من مجلدات المدرسة: من رفعت ما يوضح التنويع أو التقنية؟
@@ -81,7 +92,7 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     indicators: party.codes.filter((c) => byCode.has(c)).map((code) => {
       const n = byCode.get(code)!;
       const c = cnt.get(n.id) ?? { a: 0, p: 0 };
-      return { code, text: n.official_text as string, strength: strengthOf(c.a, c.p), external: extFor(code) };
+      return { code, text: n.official_text as string, strength: strengthOf(c.a, c.p), external: extFor(code), items: itemStates(itemsOf(n), linkedHay.get(n.id) ?? [], hay) };
     }),
     records: (records ?? []).filter((r) => party.ownerPattern.test(r.owner_suggested ?? "")).map((r) => ({ title: r.title, status: r.status, hasFiles: recordHasFiles(r.title, hay) })),
     plan: planAndSchedule(party, hay),
@@ -129,12 +140,22 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
                     ))}
                   </div>
                   <div>
-                    <h3 className="mb-2 text-sm font-semibold text-brand-900">المؤشرات</h3>
-                    <ul className="space-y-1.5 text-sm">
+                    <h3 className="mb-1 text-sm font-semibold text-brand-900">المؤشرات والشواهد المطلوبة</h3>
+                    <p className="mb-2 text-[11px] text-muted">✓ مربوط · ◐ في المجلدات ويحتاج ربطا · ✕ غير موجود ويُطلب من الجهة</p>
+                    <ul className="space-y-2 text-sm">
                       {r.indicators.map((i) => (
-                        <li key={i.code} className="flex items-start justify-between gap-2">
-                          <Link href={`/indicators/${byCode.get(i.code)!.id}?school=${school.id}`} className="hover:underline"><span className="num font-semibold">{i.code}</span> {i.text.length > 80 ? `${i.text.slice(0, 80)}…` : i.text}</Link>
-                          <span className="flex shrink-0 flex-col items-end gap-1"><Badge tone={STRENGTH[i.strength].tone}>{STRENGTH[i.strength].label}</Badge>{i.external.map((e) => <span key={e} className="text-[11px] text-brand-700">🔗 {e}</span>)}</span>
+                        <li key={i.code} className={`rounded-lg px-3 py-2 ${needsFromParty(i) ? "bg-accent-50/60" : "bg-surface"}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <Link href={`/indicators/${byCode.get(i.code)!.id}?school=${school.id}`} className="hover:underline"><span className="num font-semibold">{i.code}</span> {i.text.length > 80 ? `${i.text.slice(0, 80)}…` : i.text}</Link>
+                            <span className="flex shrink-0 flex-col items-end gap-1"><Badge tone={STRENGTH[i.strength].tone}>{STRENGTH[i.strength].label}</Badge>{i.external.map((e) => <span key={e} className="text-[11px] text-brand-700">🔗 {e}</span>)}</span>
+                          </div>
+                          {i.items.length > 0 && (
+                            <ul className="mt-1.5 flex flex-wrap gap-1">
+                              {i.items.map((x) => (
+                                <li key={x.item} className={`rounded-full border px-2 py-0.5 text-[11px] ${ITEM[x.state].cls}`} title={ITEM[x.state].label}>{ITEM[x.state].icon} {x.item}</li>
+                              ))}
+                            </ul>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -163,6 +184,12 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     </>
   );
 }
+
+const ITEM = {
+  linked: { icon: "✓", label: "مربوط بالمؤشر", cls: "border-brand-100 bg-white text-brand-700" },
+  drive: { icon: "◐", label: "موجود في المجلدات ويحتاج ربطا واعتمادا", cls: "border-amber-200 bg-amber-50 text-amber-800" },
+  missing: { icon: "✕", label: "غير موجود: يُطلب من الجهة", cls: "border-accent-100 bg-white text-accent-600" },
+} as const;
 
 const SOFT: Record<string, { tile: string; icon: string; text: string }> = {
   rose: { tile: "bg-rose-50/70 border-rose-100", icon: "bg-rose-100", text: "text-rose-700" },
