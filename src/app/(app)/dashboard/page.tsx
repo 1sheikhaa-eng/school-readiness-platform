@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, Card, Empty, Notice, PageHeader, pct, scoreTone, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { loadContext } from "@/lib/data/context";
+import { fetchAll } from "@/lib/data/fetch-all";
 import { nodeLabel, scoreSchool } from "@/lib/data/indicators";
 import { computePriorities } from "@/lib/priorities/engine";
 import { aggregateComplex } from "@/lib/scoring/aggregate";
@@ -36,6 +37,11 @@ export default async function Dashboard() {
   const applicable = allScored.filter((x) => x.score.effectiveState !== "not_applicable");
   const assessed = applicable.filter((x) => ["estimated", "proven_zero"].includes(x.score.effectiveState));
 
+  const approvedLinks = await fetchAll<{ node_id: string; school_id: string }>(
+    () => db.from("evidence_links").select("id", { count: "exact", head: true }).eq("status", "approved"),
+    (a, b) => db.from("evidence_links").select("node_id, school_id").eq("status", "approved").order("id").range(a, b),
+  );
+  const proven = new Set(approvedLinks.map((l) => `${l.node_id}:${l.school_id}`));
   const [docs, ev, gapsRes, tasksRes, ownersRes, alertsRes] = await Promise.all([
     Promise.all([
       db.from("documents").select("id", { count: "exact", head: true }).eq("status", "extracted"),
@@ -81,6 +87,8 @@ export default async function Dashboard() {
     impactMissingIndicators: noImpact.length,
     assessedRatio: applicable.length ? Math.round((assessed.length / applicable.length) * 1000) / 10 : null,
   });
+  const coverage = applicable.length ? Math.round((perSchool.reduce((a, p) => a + p.scored.filter((x) => x.score.effectiveState !== "not_applicable" && proven.has(`${x.nodeId}:${p.school.id}`)).length, 0) / applicable.length) * 100) : null;
+  const noneAssessed = assessed.length === 0;
   const daysToVisit = cycle.visit_date ? Math.round((Date.parse(cycle.visit_date) - Date.parse(today)) / 864e5) : null;
   const domains = perSchool[0]?.groups.map((g) => g.node) ?? [];
 
@@ -99,7 +107,8 @@ export default async function Dashboard() {
             </div>
           </div>
           <div className="flex gap-4">
-            <Ring value={complex.mean} label="الجاهزية" />
+            <Ring value={coverage} label="تغطية الشواهد" />
+            <Ring value={noneAssessed ? null : complex.mean} label={noneAssessed ? "لم تُقوَّم بعد" : "الجاهزية"} />
             {daysToVisit !== null && daysToVisit >= 0 && (
               <div className="grid h-28 w-28 place-items-center rounded-full bg-accent-50 text-center ring-4 ring-accent-100">
                 <div><div className="num text-3xl font-bold text-accent-600">{daysToVisit}</div><div className="text-xs text-muted">يوما للزيارة</div></div>
@@ -108,7 +117,9 @@ export default async function Dashboard() {
           </div>
         </div>
       </section>
-      {complex.conditional && <div className="mb-4"><Notice tone="bad">{complex.explanation}{perSchool.some((p) => p.overall.conditional) && ". توجد مؤشرات حرجة غير مثبتة؛ الجاهزية مشروطة بمعالجتها."}</Notice></div>}
+      {noneAssessed ? (
+        <div className="mb-4"><Notice tone="info">الجاهزية تُحسب من حكم الفريق على كل مؤشر (مستوى الممارسة والأثر)، ولم يُقوَّم أي مؤشر بعد، لذلك لا تظهر نسبة. ابدئي من <Link className="underline" href="/indicators">المؤشرات وبطاقات التحكيم</Link>: افتحي المؤشر الذي اعتُمدت شواهده وأدخلي الحكم. تغطية الشواهد تظهر بجانبها.</Notice></div>
+      ) : complex.conditional && <div className="mb-4"><Notice tone="bad">{complex.explanation}{perSchool.some((p) => p.overall.conditional) && ". توجد مؤشرات حرجة غير مثبتة؛ الجاهزية مشروطة بمعالجتها."}</Notice></div>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         <Stat icon="🎯" label="الجاهزية الداخلية (محافظ)" value={pct(complex.mean)} hint={`قُوّم ${assessed.length} من ${applicable.length} مؤشر-مدرسة`} tone={scoreTone(complex.mean)} />
@@ -189,10 +200,11 @@ export default async function Dashboard() {
 
 function Ring({ value, label }: { value: number | null; label: string }) {
   const v = value ?? 0;
+  const shown = value === null ? "—" : pct(value);
   return (
     <div className="grid h-28 w-28 place-items-center rounded-full" style={{ background: `conic-gradient(#2aa19c ${v * 3.6}deg, #d7ecea 0)` }} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={label}>
       <div className="grid h-[5.5rem] w-[5.5rem] place-items-center rounded-full bg-white text-center">
-        <div><div className="num text-2xl font-bold text-brand-900">{pct(value)}</div><div className="text-xs text-muted">{label}</div></div>
+        <div><div className="num text-2xl font-bold text-brand-900">{shown}</div><div className="text-xs text-muted">{label}</div></div>
       </div>
     </div>
   );
