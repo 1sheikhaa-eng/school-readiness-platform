@@ -13,7 +13,7 @@ const toLatin = (s: string) =>
 
 const IOS = /^\[(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp]\.?[Mm]\.?|ص|م)?\]\s*([^:]{1,80}?):\s?([\s\S]*)$/;
 const ANDROID = /^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp]\.?[Mm]\.?|ص|م)?\s*[-–]\s*([^:]{1,80}?):\s?([\s\S]*)$/;
-const FILE = /([\w\-. ()]+\.(?:jpe?g|png|webp|heic|gif|pdf|docx?|xlsx?|pptx?|mp4|mov|3gp|opus|ogg|m4a|mp3|aac|vcf|txt))/i;
+const FILE = /([^<>:/\\\n•]+?\.(?:jpe?g|png|webp|heic|gif|pdf|docx?|xlsx?|pptx?|mp4|mov|3gp|opus|ogg|m4a|mp3|aac|vcf|txt))(?=\s|$|>|\))/iu;
 const ATTACH_MARK = /<\s*(?:attached|مرفق|المرفق)\s*:\s*([^>]+)>|\((?:file attached|ملف مرفق)\)/i;
 const OMITTED = /^(?:<[^>]*omitted>|[^\s]+ omitted|تم استبعاد .*|.*(?:غير مضمن|محذوف).*|This message was deleted|تم حذف هذه الرسالة|null)$/i;
 const PHONE = /(?:\+?966|00966|0)?5\d(?:[\s-]?\d){7}/g;
@@ -50,9 +50,9 @@ export function parseWhatsApp(raw: string): WaMessage[] {
     let text = x.text;
     const mark = text.match(ATTACH_MARK);
     if (mark) {
-      const f = (mark[1] ?? text).match(FILE);
-      if (f) attachments.push(f[1].trim());
-      text = text.replace(ATTACH_MARK, "").replace(f?.[1] ?? "\u0000", "");
+      const name = mark[1]?.trim() ?? text.replace(ATTACH_MARK, "").match(FILE)?.[1]?.trim();
+      if (name) attachments.push(name);
+      text = text.replace(ATTACH_MARK, "").replace(name ?? "\u0000", "").replace(/•\s*\d+\s*(?:pages?|صفحات?|صفحة)/i, "");
     }
     text = text.replace(PHONE, "[رقم]").trim();
     if (OMITTED.test(text)) text = "";
@@ -79,3 +79,6 @@ export const MIME: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
+
+/** مفتاح مطابقة اسم المرفق مع اسم الملف داخل الضغط (دون علامات الاتجاه والمسافات الزائدة) */
+export const fileKey = (n: string) => n.normalize("NFC").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim().toLowerCase();

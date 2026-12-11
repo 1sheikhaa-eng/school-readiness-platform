@@ -4,7 +4,7 @@ import { driveForRefreshToken } from "../drive/google";
 import { detectLanguage, normalizeText, sha256, simhash } from "../text/normalize";
 import { driveRange, zipEntries } from "./bytes";
 import { parseTelegramPage, type TgPost } from "./telegram";
-import { MEDIA_KIND, MIME, parseWhatsApp, type WaMessage } from "./whatsapp";
+import { fileKey, MEDIA_KIND, MIME, parseWhatsApp, type WaMessage } from "./whatsapp";
 import { baseName, readEntry } from "./zip";
 
 /** يُستورد ما بعد بداية العام الدراسي 1448 فقط (عودة الإداريات 11 أغسطس 2026) */
@@ -107,7 +107,7 @@ async function importWhatsApp(db: SupabaseClient, src: Src, root: Root) {
   const txt = entries.filter((e) => /\.txt$/i.test(e.name)).sort((a, b) => Number(/chat/i.test(b.name)) - Number(/chat/i.test(a.name)) || b.size - a.size)[0];
   if (!txt) throw new Error("لم يُعثر على ملف نص المحادثة داخل الملف المضغوط");
   const msgs = parseWhatsApp((await readEntry(driveRange(drive, src.ref), txt)).toString("utf8")).filter((m) => m.date >= SINCE);
-  const byBase = new Map(entries.map((e) => [baseName(e.name), e]));
+  const byBase = new Map(entries.map((e) => [fileKey(baseName(e.name)), e]));
 
   const rows: Record<string, unknown>[] = [];
   const texts = new Map<string, { text: string; at: string | null }>();
@@ -127,7 +127,7 @@ async function importWhatsApp(db: SupabaseClient, src: Src, root: Root) {
     list.forEach((m, i) => {
       for (const a of m.attachments) {
         const kind = MEDIA_KIND(a);
-        const e = byBase.get(a);
+        const e = byBase.get(fileKey(a));
         if (kind === "skip" || !e) continue;
         // التعليق المرافق، أو رسالة المرسلة نفسها قبل الصورة أو بعدها مباشرة
         const near = [m.text, list[i + 1]?.author === m.author ? list[i + 1].text : "", list[i - 1]?.author === m.author ? list[i - 1].text : ""].find((t) => t && t.split(/\s+/).length >= 2) ?? "";
@@ -144,13 +144,17 @@ async function importWhatsApp(db: SupabaseClient, src: Src, root: Root) {
   }
   await insertDocs(db, rows);
   await attachText(db, root.id, texts);
-  return { done: true, state: { messages: msgs.length, days: texts.size, media }, summary: `${msgs.length} رسالة في ${texts.size} يوما و${media} مرفقا`, title: group };
+  return { done: true, state: { v: WA_VERSION, messages: msgs.length, days: texts.size, media }, summary: `${msgs.length} رسالة في ${texts.size} يوما و${media} مرفقا`, title: group };
 }
+
+/** يُرفع عند تحسين قارئ المحادثات، فيُعاد استيراد ما سبق (دون تكرار ما أُضيف) */
+const WA_VERSION = 2;
 
 /** يشغّل مصادر التواصل المعلقة ضمن مهلة؛ يعود بما بقي */
 export async function runSocial(db: SupabaseClient, budgetMs = 200_000) {
   const deadline = Date.now() + budgetMs;
-  const { data: srcs } = await db.from("social_sources").select("id, kind, ref, title, state, root_id, status").in("status", ["pending", "active"]).order("created_at");
+  const { data: all } = await db.from("social_sources").select("id, kind, ref, title, state, root_id, status").order("created_at");
+  const srcs = (all ?? []).filter((s) => ["pending", "active"].includes(s.status) || (s.kind === "whatsapp" && s.status !== "failed" && (s.state as { v?: number })?.v !== WA_VERSION));
   const log: string[] = [];
   for (const s of (srcs ?? []) as (Src & { status: string })[]) {
     if (Date.now() > deadline) break;
@@ -170,6 +174,6 @@ export async function runSocial(db: SupabaseClient, budgetMs = 200_000) {
     }
   }
   const { count } = await db.from("social_sources").select("id", { count: "exact", head: true }).in("status", ["pending", "active"]);
-  return { log, remaining: count ?? 0 };
+  return { log, remaining: Date.now() > deadline ? (count ?? 0) : 0 };
 }
 
