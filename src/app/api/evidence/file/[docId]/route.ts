@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
 import { getCurrentUser, hasAnyScope } from "@/lib/auth";
 import { driveForRefreshToken } from "@/lib/drive/google";
+import { fetchDocBytes } from "@/lib/social/bytes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ docI
 
   const { data: doc } = await admin
     .from("documents")
-    .select("drive_file_id, name, mime_type, root:drive_roots(connection:drive_connections(refresh_token_enc, revoked_at))")
+    .select("drive_file_id, name, mime_type, web_view_link, root:drive_roots(connection:drive_connections(refresh_token_enc, revoked_at))")
     .eq("id", docId)
     .single();
   if (!doc) return new NextResponse("غير موجود", { status: 404 });
@@ -43,10 +44,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ docI
   try {
     const isGoogle = mime.startsWith("application/vnd.google-apps.");
     if (thumb && !mime.startsWith("image/")) return new NextResponse(null, { status: 204 });
-    const r = isGoogle
-      ? await drive.files.export({ fileId: doc.drive_file_id as string, mimeType: "application/pdf" }, { responseType: "arraybuffer" })
-      : await drive.files.get({ fileId: doc.drive_file_id as string, alt: "media", supportsAllDrives: true }, { responseType: "arraybuffer" });
-    let body = Buffer.from(r.data as ArrayBuffer);
+    // منشور تلجرام نصي: يُفتح المنشور نفسه
+    const fid = doc.drive_file_id as string;
+    if (fid.startsWith("tg:") && !mime.startsWith("image/")) return NextResponse.redirect(doc.web_view_link as string);
+    if (fid.startsWith("wa:") && mime === "text/plain") {
+      const { data: v } = await admin.from("documents").select("version:document_versions!documents_current_version_fk(page_texts)").eq("id", docId).single();
+      const text = ((v?.version as unknown as { page_texts: string[] } | null)?.page_texts ?? []).join("\n");
+      return new NextResponse(text, { headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" } });
+    }
+    let body = await fetchDocBytes(drive, fid, mime);
     let type = isGoogle ? "application/pdf" : mime;
     if (thumb && mime.startsWith("image/")) {
       body = await sharp(body, { failOn: "none" }).rotate().resize({ width: 360, height: 360, fit: "inside" }).jpeg({ quality: 70 }).toBuffer();

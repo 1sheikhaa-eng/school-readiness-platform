@@ -4,6 +4,8 @@ import { getCurrentUser, hasRole, MANAGERS } from "@/lib/auth";
 import { parseFolderId } from "@/lib/drive/google";
 import { processOcr, processPending, syncRoot } from "@/lib/drive/sync";
 import { runProposals } from "@/lib/evidence/run";
+import { runSocial } from "@/lib/social/import";
+import { parseSocialLink } from "@/lib/social/link";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -88,4 +90,21 @@ export async function stepPropose(perIndicator: number): Promise<string> {
 export async function stepOcr(): Promise<{ done: number; remaining: number }> {
   const db = await guard();
   return processOcr(db, 200_000);
+}
+
+export async function stepSocial(): Promise<{ log: string[]; remaining: number }> {
+  const db = await guard();
+  return runSocial(db, 200_000);
+}
+
+/** إضافة قناة تلجرام عامة أو ملف محادثة واتساب مصدَّر إلى Drive */
+export async function addSocial(_: Result, f: FormData): Promise<Result> {
+  const db = await guard();
+  const link = parseSocialLink(String(f.get("link") ?? ""));
+  if (!link) return { error: "الرابط غير معروف: ألصقي رابط قناة تلجرام (t.me/…) أو رابط ملف المحادثة المضغوط في Drive" };
+  const rootId = String(f.get("root_id") ?? "");
+  const { error } = await db.from("social_sources").upsert({ root_id: rootId, kind: link.kind, ref: link.ref, status: "pending" }, { onConflict: "kind,ref" });
+  if (error) return { error: error.message.includes("social_sources") ? "شغّلي ملف «تحديث-قاعدة-البيانات-5.sql» أولا" : error.message };
+  revalidatePath("/drive");
+  return { ok: "أُضيف. اضغطي «تحميل الشواهد واقتراح الربط» لاستيراده." };
 }

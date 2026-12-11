@@ -5,6 +5,7 @@ import { findDuplicates } from "../text/dedupe";
 import { detectLanguage, normalizeText, sha256, simhash } from "../text/normalize";
 import { GOOGLE_FOLDER, parseBuffer, planExtraction } from "./extract";
 import { driveForRefreshToken, httpStatus } from "./google";
+import { fetchDocBytes, isSocial } from "../social/bytes";
 
 const FILE_FIELDS = "id,name,mimeType,md5Checksum,modifiedTime,createdTime,size,webViewLink,trashed";
 const MAX_FILES_PER_ROOT = 5000;
@@ -177,7 +178,7 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
 
   // ملفات لم تعد ظاهرة: نميز بين الحذف وانقطاع الوصول
   for (const d of existing ?? []) {
-    if (seen.has(d.drive_file_id as string) || ["deleted", "inaccessible"].includes(d.status as string)) continue;
+    if (seen.has(d.drive_file_id as string) || isSocial(d.drive_file_id as string) || ["deleted", "inaccessible"].includes(d.status as string)) continue;
     let status: "deleted" | "inaccessible" = "deleted";
     let detail = "حُذف أو نُقل خارج مجلد الشواهد";
     try {
@@ -237,14 +238,15 @@ export async function processPending(db: SupabaseClient, limit = 10) {
         buf = Buffer.from(r.data as ArrayBuffer);
         parser = plan.parser;
       } else if (plan.kind === "download") {
-        const r = await drive.files.get({ fileId: d.drive_file_id as string, alt: "media", supportsAllDrives: true }, { responseType: "arraybuffer" });
-        buf = Buffer.from(r.data as ArrayBuffer);
+        buf = await fetchDocBytes(drive, d.drive_file_id as string, d.mime_type as string);
         parser = plan.parser;
       } else {
         await db.from("documents").update({ status: plan.kind === "ocr" ? "needs_ocr" : "unsupported" }).eq("id", d.id);
         continue;
       }
-      const meta = await drive.files.get({ fileId: d.drive_file_id as string, fields: "md5Checksum,modifiedTime", supportsAllDrives: true });
+      const meta = isSocial(d.drive_file_id as string)
+        ? { data: { modifiedTime: null, md5Checksum: null } }
+        : await drive.files.get({ fileId: d.drive_file_id as string, fields: "md5Checksum,modifiedTime", supportsAllDrives: true });
       const ex = await parseBuffer(parser, buf, `${plan.kind}:${parser}`);
       const full = ex.pages.join("\n\n");
       const norm = normalizeText(full);
@@ -374,16 +376,15 @@ export async function processOcr(db: SupabaseClient, budgetMs = 240_000) {
     try {
       const enc = (d.root as unknown as { connection: { refresh_token_enc: string } }).connection.refresh_token_enc;
       const drive = driveForRefreshToken(enc);
-      const r = mime === "application/vnd.google-apps.presentation"
-        ? await drive.files.export({ fileId: d.drive_file_id as string, mimeType: "application/pdf" }, { responseType: "arraybuffer" })
-        : await drive.files.get({ fileId: d.drive_file_id as string, alt: "media", supportsAllDrives: true }, { responseType: "arraybuffer" });
-      const buf = Buffer.from(r.data as ArrayBuffer);
+      const buf = await fetchDocBytes(drive, d.drive_file_id as string, mime);
       const pages = isPdf ? await ocrScannedPdf(buf) : [await ocrImage(buf)];
       const full = pages.map((p) => p.text).join("\n\n");
       const norm = normalizeText(full);
       const words = norm ? norm.split(" ").length : 0;
       const conf = pages.length ? pages.reduce((a, p) => a + p.confidence, 0) / pages.length / 100 : 0;
-      const meta = await drive.files.get({ fileId: d.drive_file_id as string, fields: "md5Checksum,modifiedTime", supportsAllDrives: true });
+      const meta = isSocial(d.drive_file_id as string)
+        ? { data: { modifiedTime: null, md5Checksum: null } }
+        : await drive.files.get({ fileId: d.drive_file_id as string, fields: "md5Checksum,modifiedTime", supportsAllDrives: true });
       const { data: ver, error } = await db
         .from("document_versions")
         .insert({

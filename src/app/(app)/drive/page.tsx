@@ -3,7 +3,7 @@ import { Badge, btn, btnGhost, Card, Empty, Field, input, Notice, PageHeader } f
 import { hasRole, MANAGERS, requireUser } from "@/lib/auth";
 import { DOC_STATUS_LABELS } from "@/lib/labels";
 import { supabaseServer } from "@/lib/supabase/server";
-import { addRoot, revokeConnection, syncNow } from "./actions";
+import { addRoot, addSocial, revokeConnection, syncNow } from "./actions";
 import { RunAll } from "./run-all";
 
 export const maxDuration = 300;
@@ -13,11 +13,12 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
   const me = await requireUser();
   if (!hasRole(me, [...MANAGERS, "tech_admin"])) return <Notice tone="warn">هذه الصفحة لمسؤولة التقويم والمسؤول التقني.</Notice>;
   const db = await supabaseServer();
-  const [{ data: conns }, { data: roots }, { data: schools }, { data: docs }] = await Promise.all([
+  const [{ data: conns }, { data: roots }, { data: schools }, { data: docs }, { data: socials }] = await Promise.all([
     db.from("drive_connections").select("id, google_email, scopes, created_at, revoked_at").order("created_at", { ascending: false }),
     db.from("drive_roots").select("*").order("created_at"),
     db.from("schools").select("id, name_ar"),
     db.from("documents").select("status"),
+    db.from("social_sources").select("id, kind, ref, title, status, status_detail, last_run_at").order("created_at"),
   ]);
   const counts = (docs ?? []).reduce<Record<string, number>>((a, d) => ((a[d.status] = (a[d.status] ?? 0) + 1), a), {});
   const active = (conns ?? []).filter((c) => !c.revoked_at);
@@ -28,6 +29,25 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
       <Card title="الشواهد: تشغيل كامل بضغطة واحدة" className="mb-6">
         <p className="mb-3 text-sm text-muted">يقرأ المجلدات المضافة ويقترح لكل مؤشر أقوى الشواهد بحسب المرحلة، ثم تراجعينها وتعتمدينها.</p>
         <RunAll roots={(roots ?? []).filter((r) => r.is_active).map((r) => ({ id: r.id, name: r.folder_name ?? r.folder_id }))} />
+      </Card>
+      <Card title="💬 قنوات التواصل: تلجرام وواتساب" className="mb-6">
+        <p className="mb-3 text-sm text-muted">تُقرأ منشورات القناة ورسائل المحادثة وصورها ومرفقاتها منذ بداية العام 1448، وتُعامل كبقية الشواهد. أرقام الجوالات تُحذف من النص.</p>
+        {socials?.length ? (
+          <ul className="mb-4 divide-y divide-line text-sm">
+            {socials.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{s.kind === "telegram" ? "📢 تلجرام" : "💬 واتساب"}: {s.title ?? s.ref}</span>
+                <span className="flex items-center gap-2 text-xs text-muted">{s.status_detail}<Badge tone={s.status === "done" ? "good" : s.status === "failed" ? "bad" : "warn"}>{{ pending: "بانتظار الاستيراد", active: "جارٍ", done: "مستورد", failed: "تعذر" }[s.status as string]}</Badge></span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {roots?.length ? (
+          <ActionForm action={addSocial} submit="إضافة">
+            <input type="hidden" name="root_id" value={(roots.find((r) => !r.school_id) ?? roots[0]).id} />
+            <Field label="رابط قناة تلجرام أو رابط ملف المحادثة المضغوط (zip) في Drive"><input name="link" className={input} dir="ltr" placeholder="https://t.me/… أو https://drive.google.com/file/d/…" required /></Field>
+          </ActionForm>
+        ) : null}
       </Card>
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="حسابات Google المرتبطة" aside={<a href="/api/drive/connect" className={btn}>ربط حساب Google</a>}>

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { stepExtract, stepOcr, stepPropose, stepSyncRoot } from "./actions";
+import { stepExtract, stepOcr, stepPropose, stepSocial, stepSyncRoot } from "./actions";
 
 /** زر واحد: مزامنة كل المجلدات ← استخراج المحتوى ← اقتراح الشواهد */
 export function RunAll({ roots }: { roots: { id: string; name: string }[] }) {
@@ -17,6 +17,12 @@ export function RunAll({ roots }: { roots: { id: string; name: string }[] }) {
       for (const r of roots) {
         add(`⏳ قراءة مجلد ${r.name}…`);
         add(`✓ ${r.name}: ${await stepSyncRoot(r.id)}`);
+      }
+      add("⏳ استيراد قناة تلجرام ومحادثات واتساب…");
+      for (let i = 0; i < 30; i++) {
+        const s = await stepSocial();
+        s.log.forEach((m) => add(`✓ ${m}`));
+        if (s.remaining === 0) break;
       }
       add("⏳ استخراج محتوى الملفات…");
       for (let i = 0; i < 200; i++) {
