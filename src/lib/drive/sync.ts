@@ -110,6 +110,15 @@ export async function syncRoot(db: SupabaseClient, rootId: string) {
   }
   summary.listed = listed.length;
 
+  // ملفات محادثات واتساب المصدَّرة داخل المجلد تُسجَّل مصادر للاستيراد تلقائيا
+  const chats = listed.filter((f) => /zip/i.test(f.mimeType) && /whatsapp|واتس/i.test(f.name));
+  if (chats.length) {
+    await db.from("social_sources").upsert(
+      chats.map((f) => ({ root_id: root.id, kind: "whatsapp", ref: f.id, title: f.name.replace(/\.zip$/i, "").replace(/^WhatsApp Chat\s*[-–]\s*/i, "") })),
+      { onConflict: "kind,ref", ignoreDuplicates: true },
+    );
+  }
+
   const existing: { id: string; drive_file_id: string; drive_md5: string | null; drive_modified_at: string | null; status: string; name: string; folder_path: string | null }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data: page, error: pErr } = await db
