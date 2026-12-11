@@ -8,8 +8,11 @@ import { EVIDENCE_CLASS_LABELS } from "@/lib/labels";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { VisionAlignment } from "@/components/vision";
 import { fetchAll } from "@/lib/data/fetch-all";
+import { improvementFor } from "@/lib/followup/improvement";
 
 export const maxDuration = 60;
+
+type Meeting = { id: string; held_on: string | null; status: string; place: string | null; agenda: string | null; discussion: string | null; recommendations: string | null; attendees: string[]; decisions: { decision: string; owner_name: string | null; status: string }[] };
 
 /**
  * بوابة المقيّم الخارجي: قراءة فقط، الشواهد المعتمدة وحدها، والملف الإداري دون السري.
@@ -36,15 +39,13 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
   const [{ data: nodes }, links, { data: committees }, { data: records }, { data: results }] = await Promise.all([
     db.from("standard_nodes").select("id, parent_id, level, official_code, official_text, sort_order, verification_note").eq("framework_id", cycle?.framework_id ?? "").order("sort_order"),
     fetchAll<L>(approved, (a, b) => db.from("evidence_links").select("id, node_id, classification, document:documents(id, name, mime_type)").eq("school_id", school.id).eq("status", "approved").eq("needs_rereview", false).order("id").range(a, b)),
-    db.from("committees").select("id, name, kind, purpose, chair_title, secretary_title, formation_ref, plan_ref, members:committee_members(full_name, title, member_role), meetings:committee_meetings(id, held_on, status, agenda, decisions:meeting_decisions(status))").eq("school_id", school.id).eq("is_active", true).order("name"),
-    db.from("admin_records").select("id, folder_no, folder_title, title, status, owner_name, location_ref, document_id").eq("school_id", school.id).neq("status", "confidential").order("sort_order"),
+    db.from("committees").select("id, name, kind, purpose, chair_title, secretary_title, formation_ref, plan_ref, members:committee_members(full_name, title, member_role), meetings:committee_meetings(id, held_on, status, place, agenda, discussion, recommendations, attendees, decisions:meeting_decisions(decision, owner_name, status))").eq("school_id", school.id).eq("is_active", true).order("name"),
+    db.from("admin_records").select("id, folder_no, folder_title, title, status, owner_name, location_ref, document_id, components").eq("school_id", school.id).neq("status", "confidential").order("sort_order"),
     db.from("official_results").select("result_text, result_value, issued_on, source_description, node_id").eq("school_id", school.id).order("issued_on", { ascending: false, nullsFirst: false }),
   ]);
 
   // المؤشرات الخاصة بالمدارس الأهلية والعالمية لا تنطبق على المدارس الحكومية فلا تُعرض
   const ind = (nodes ?? []).filter((n) => n.level === "indicator" && !(n.verification_note ?? "").includes("لا ينطبق"));
-  const nodeResult = new Map<string, { result_value: number | null; result_text: string }>();
-  for (const r of results ?? []) if (r.node_id && !nodeResult.has(r.node_id)) nodeResult.set(r.node_id, r);
   const overall = (results ?? []).find((r) => !r.node_id && r.result_value != null && /التقويم الذاتي/.test(r.source_description ?? "")) ?? (results ?? []).find((r) => !r.node_id && r.result_value != null);
   const shownCommittees = (committees ?? []).filter((c) => (c.members ?? []).length > 0 || (c.meetings ?? []).some((m: { status: string }) => m.status === "held"));
   const shownRecords = (records ?? []).filter((r) => r.status === "present" || r.status === "needs_update");
@@ -88,7 +89,7 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
         <Stat label="📎 شواهد معتمدة" value={<span className="num">{links.length}</span>} tone="good" />
         <Stat label="🎯 مؤشرات مدعومة بشواهد" value={<span className="num">{covered} / {ind.length}</span>} />
         {shownCommittees.length > 0 && <Stat label="👥 لجان وفرق مفعّلة" value={<span className="num">{shownCommittees.length}</span>} hint={meetingsHeld ? `${meetingsHeld} اجتماعا منعقدا` : undefined} />}
-        {overall && <Stat label="🏅 نتيجة التقويم الذاتي" value={<span className="num">{Number(overall.result_value)}%</span>} hint={[overall.result_text.split(/[—\n]/)[0].trim(), overall.issued_on?.slice(0, 4)].filter(Boolean).join(" · ")} tone="good" />}
+        {overall && <Stat label="🏅 نتيجة التقويم الذاتي" value={<span className="num">{Number(overall.result_value)}%</span>} hint={`${overall.result_text.split(/[—\n]/)[0].trim()} · التقرير الرسمي من هيئة تقويم التعليم والتدريب (منصة تميز)`} tone="good" />}
       </div>
 
       {strengths.length > 0 && (
@@ -114,14 +115,19 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                 <ul className="mt-1 space-y-2">
                   {ind.filter((i) => i.parent_id === s.id).map((i) => {
                     const ls = byNode.get(i.id) ?? [];
-                    const res = nodeResult.get(i.id);
+                    const plan = ls.length ? [] : improvementFor(school.name_ar, i.official_code);
                     return (
                       <li key={i.id} className="rounded border border-line p-2 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <b className="num">{i.official_code}</b> {i.official_text}
                           {ls.length > 0 && <Badge tone="good">{ls.length} شاهد</Badge>}
-                          {res?.result_value != null && <Badge tone={Number(res.result_value) >= 90 ? "good" : "warn"}>نتيجة التقويم الذاتي {Number(res.result_value)}%</Badge>}
+                          {plan.length > 0 && <Badge tone="info">ضمن خطة التحسين 1448</Badge>}
                         </div>
+                        {plan.length > 0 && (
+                          <ul className="mt-2 flex flex-wrap gap-1.5">
+                            {plan.map((p) => <li key={p} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs text-brand-800">✦ {p}</li>)}
+                          </ul>
+                        )}
                         {ls.length > 0 && (
                           <ul className="mt-1 grid gap-1 md:grid-cols-2">
                             {ls.map((l) => {
@@ -145,7 +151,7 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
         ))}
       </Card>
 
-      {shownCommittees.length > 0 && <Card title="🗂️ الملف الإداري: اللجان والفرق" className="mb-6">
+      {shownCommittees.length > 0 && <div id="committees" className="scroll-mt-6"><Card title="🗂️ الملف الإداري: اللجان والفرق" className="mb-6">
         <div className="grid gap-3 md:grid-cols-2">
           {shownCommittees.map((c) => {
             const decisions = (c.meetings ?? []).flatMap((m: { decisions: { status: string }[] }) => m.decisions ?? []);
@@ -157,11 +163,21 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                   {(c.members ?? []).map((m: { full_name: string; title: string | null; member_role: string }) => `${m.full_name}${m.member_role === "chair" ? " (الرئيسة)" : m.member_role === "secretary" ? " (المقررة)" : ""}`).join("، ") || <span className="text-muted">—</span>}
                 </div>
                 {(c.meetings ?? []).some((m: { status: string }) => m.status === "held") && (
-                  <ul className="mt-2 space-y-0.5 text-xs text-muted">
-                    {(c.meetings as { id: string; held_on: string | null; status: string; agenda?: string | null }[]).filter((m) => m.status === "held").sort((a, b) => (a.held_on ?? "").localeCompare(b.held_on ?? "")).map((m) => (
-                      <li key={m.id}>📅 <span className="num">{m.held_on}</span>{m.agenda ? ` — ${m.agenda.split(/[—:\n]/)[0].slice(0, 70)}` : ""}</li>
+                  <div className="mt-2 space-y-1.5">
+                    {(c.meetings as Meeting[]).filter((m) => m.status === "held").sort((a, b) => (a.held_on ?? "").localeCompare(b.held_on ?? "")).map((m) => (
+                      <details key={m.id} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+                        <summary className="cursor-pointer font-medium text-brand-900">📅 <span className="num">{m.held_on}</span> — {(m.agenda ?? "محضر الاجتماع").split(/[—:]/)[0]}</summary>
+                        <dl className="mt-2 space-y-1.5 leading-6">
+                          {m.place && <div><dt className="inline font-semibold">المكان: </dt><dd className="inline">{m.place}</dd></div>}
+                          {m.agenda && <div><dt className="font-semibold">جدول الأعمال</dt><dd>{m.agenda}</dd></div>}
+                          {m.discussion && <div><dt className="font-semibold">ما تم</dt><dd>{m.discussion}</dd></div>}
+                          {m.recommendations && <div><dt className="font-semibold">التوصيات</dt><dd>{m.recommendations}</dd></div>}
+                          {(m.decisions ?? []).length > 0 && <div><dt className="font-semibold">القرارات</dt><dd><ul className="list-inside list-disc">{m.decisions.map((d) => <li key={d.decision}>{d.decision}{d.owner_name ? ` — ${d.owner_name}` : ""}{d.status === "done" ? " ✓" : ""}</li>)}</ul></dd></div>}
+                          {(m.attendees ?? []).length > 0 && <div><dt className="font-semibold">الحضور</dt><dd>{m.attendees.join("، ")}</dd></div>}
+                        </dl>
+                      </details>
                     ))}
-                  </ul>
+                  </div>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2 text-xs">
                   <Badge>{(c.meetings ?? []).filter((m: { status: string }) => m.status === "held").length} اجتماع</Badge>
@@ -173,17 +189,24 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
             );
           })}
         </div>
-      </Card>}
+      </Card></div>}
 
       {shownRecords.length > 0 && <Card title="🗃️ سجلات المدرسة المتاحة للاطلاع">
-        <ul className="grid gap-1 text-sm md:grid-cols-2">
-          {shownRecords.map((r) => (
-            <li key={r.id}>
-              ✅ {r.title}{r.owner_name ? <span className="text-xs text-muted"> — {r.owner_name}</span> : null}{" "}
-              {r.document_id ? <a className="text-xs text-brand-700 underline" href={`/api/evidence/file/${r.document_id}`} target="_blank" rel="noreferrer">فتح</a> : r.location_ref ? <a className="text-xs text-brand-700 underline" href={r.location_ref} target="_blank" rel="noreferrer">فتح</a> : null}
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-2 md:grid-cols-2">
+          {shownRecords.map((r) => {
+            const href = r.document_id ? `/api/evidence/file/${r.document_id}` : r.location_ref ?? (/اللجان|الاجتماعات/.test(r.title) ? "#committees" : null);
+            return (
+              <details key={r.id} className="rounded-lg border border-line px-3 py-2 text-sm">
+                <summary className="cursor-pointer font-medium">✅ {r.title}<span className="text-xs text-muted"> — {r.folder_title}</span></summary>
+                <div className="mt-2 space-y-1 text-xs leading-6">
+                  {r.components && <p><b>المحتويات: </b>{r.components}</p>}
+                  {r.owner_name && <p><b>المسؤولة: </b>{r.owner_name}</p>}
+                  {href && <a className="inline-block rounded-full bg-brand-600 px-3 py-1 text-white" href={href} target={href.startsWith("#") ? undefined : "_blank"} rel="noreferrer">فتح السجل</a>}
+                </div>
+              </details>
+            );
+          })}
+        </div>
       </Card>}
     </>
   );

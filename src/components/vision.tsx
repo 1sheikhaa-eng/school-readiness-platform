@@ -36,7 +36,7 @@ export function VisionAlignment({ approvedByCode }: { approvedByCode: Map<string
                   <div className="text-sm font-semibold text-ink">{g.goal}</div>
                   <div className="mt-1 text-[11px] text-muted">المؤشرات: <span className="num">{g.codes.join("، ")}</span></div>
                 </div>
-                <span className={`num rounded-full px-2 py-0.5 text-xs ${n ? "bg-brand-50 text-brand-700" : "bg-surface text-muted"}`}>{n} شاهد</span>
+                {n > 0 && <span className="num rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700">{n} شاهد</span>}
               </div>
             </div>
           );
