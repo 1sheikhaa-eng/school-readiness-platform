@@ -117,9 +117,7 @@ export default async function Dashboard() {
           </div>
         </div>
       </section>
-      {noneAssessed ? (
-        <div className="mb-4"><Notice tone="info">الجاهزية تُحسب من حكم الفريق على كل مؤشر (مستوى الممارسة والأثر)، ولم يُقوَّم أي مؤشر بعد، لذلك لا تظهر نسبة. ابدئي من <Link className="underline" href="/indicators">المؤشرات وبطاقات التحكيم</Link>: افتحي المؤشر الذي اعتُمدت شواهده وأدخلي الحكم. تغطية الشواهد تظهر بجانبها.</Notice></div>
-      ) : complex.conditional && <div className="mb-4"><Notice tone="bad">{complex.explanation}{perSchool.some((p) => p.overall.conditional) && ". توجد مؤشرات حرجة غير مثبتة؛ الجاهزية مشروطة بمعالجتها."}</Notice></div>}
+      {!noneAssessed && complex.conditional && <div className="mb-4"><Notice tone="bad">{complex.explanation}{perSchool.some((p) => p.overall.conditional) && ". توجد مؤشرات حرجة غير مثبتة؛ الجاهزية مشروطة بمعالجتها."}</Notice></div>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         <Stat icon="🎯" label="الجاهزية الداخلية (محافظ)" value={pct(complex.mean)} hint={`قُوّم ${assessed.length} من ${applicable.length} مؤشر-مدرسة`} tone={scoreTone(complex.mean)} />
@@ -183,7 +181,7 @@ export default async function Dashboard() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-xs text-muted">المتوسط المحافظ يحتسب المؤشرات غير المقوّمة صفرا. علامة ! تعني وجود مؤشر حرج غير مثبت.</p>
+            
           </Card>
           <Card title="تنبيهات تعديل الوثائق والوصول">
             {alertsRes.data?.length ? (

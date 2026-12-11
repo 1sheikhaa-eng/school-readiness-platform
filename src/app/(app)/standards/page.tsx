@@ -14,10 +14,7 @@ export default async function StandardsPage() {
   const canEdit = hasRole(me, MANAGERS);
   return (
     <>
-      <PageHeader title="مكتبة المعايير المرجعية" subtitle="محرك معايير مرن بإصدارات. لا تحتوي المنصة أي معايير مدمجة؛ كل بند يُستورد من الوثيقة الرسمية مع مصدره وصفحته." />
-      <Notice tone="warn">
-        لا تُخترع رموز أو أوزان أو محكات وتنسب للهيئة. البنود المقترحة من المنصة تظهر دائما بوسم «مقترح (غير رسمي)»، والبنود بلا رمز تظهر بتنبيه يلزم التحقق.
-      </Notice>
+      <PageHeader title="مكتبة المعايير المرجعية" />
       <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
         <Card title="الإصدارات المستوردة">
           {fws?.length ? (

@@ -41,7 +41,7 @@ export default async function FrameworkPage({ params }: { params: Promise<{ id: 
         {noCode > 0 && <Badge tone="warn">{noCode} مؤشرا رسميا بلا رمز</Badge>}
         {noReq > 0 && <Badge tone="warn">{noReq} مؤشرا بلا متطلبات إثبات</Badge>}
       </div>
-      {noReq > 0 && <div className="mb-4"><Notice tone="warn">المؤشرات بلا متطلبات إثبات لا تُحسب لها درجة اكتمال. أضيفي المتطلبات من بطاقة المؤشر.</Notice></div>}
+      
       <div className="space-y-4">
         {kids.length === 0 && null}
         {(nodes ?? []).filter((n) => n.level === "domain").map((d) => (

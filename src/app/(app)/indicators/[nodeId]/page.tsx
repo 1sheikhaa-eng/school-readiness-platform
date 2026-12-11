@@ -145,7 +145,7 @@ export default async function IndicatorCard({ params, searchParams }: { params: 
               );
             })}
           </ul>
-          {!reqs?.length && <Notice tone="warn">لا توجد متطلبات إثبات؛ لا يمكن حساب الاكتمال.</Notice>}
+          
           {isManager && (
             <details className="mt-4">
               <summary className="cursor-pointer text-sm text-brand-700">إضافة متطلب إثبات</summary>
@@ -182,7 +182,7 @@ export default async function IndicatorCard({ params, searchParams }: { params: 
                 );
               })}
             </ul>
-          ) : <Notice tone="warn">لا توجد شواهد مرتبطة بهذا المؤشر لهذه المدرسة. عدم وجود شاهد يعني عدم كفاية الإثبات، لا عدم وجود الممارسة بالضرورة.</Notice>}
+          ) : <p className="text-sm text-muted">لا توجد شواهد مرتبطة بعد.</p>}
         </Card>
 
         <Card title="الحكم على المؤشر" className="xl:col-span-2">

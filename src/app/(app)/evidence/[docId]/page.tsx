@@ -59,7 +59,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
           <Notice tone="warn">هذه الوثيقة نسخة من <Link className="underline" href={`/evidence/${(doc.dup as { id: string }).id}`}>{(doc.dup as { name: string }).name}</Link>. لا تضاعف قيمة الشاهد؛ اربطي الأصل بدلا منها.</Notice>
         </div>
       )}
-      {doc.status === "inaccessible" && <div className="mb-4"><Notice tone="bad">الوثيقة غير قابلة للتحقق حاليا؛ لا تُعد مفقودة ولا مكتملة.</Notice></div>}
+      {doc.status === "inaccessible" && <div className="mb-4"><Notice tone="bad">تعذّر فتح الوثيقة حاليا.</Notice></div>}
 
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
         <Card title="المحتوى المستخرج">
@@ -72,7 +72,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 </details>
               ))}
             </div>
-          ) : <Notice tone="warn">لم يُستخرج نص من هذه الوثيقة. لا يُحكم على محتواها من اسمها.</Notice>}
+          ) : <p className="text-sm text-muted">لم يُستخرج نص من هذه الوثيقة بعد.</p>}
         </Card>
 
         <div className="space-y-6">

@@ -27,11 +27,11 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
       <PageHeader title="ربط مستودعات الشواهد في Google Drive" subtitle="قراءة فقط من المجلدات المعتمدة." />
       {msg && <div className="mb-4"><Notice>{msg}</Notice></div>}
       <Card title="الشواهد: تشغيل كامل بضغطة واحدة" className="mb-6">
-        <p className="mb-3 text-sm text-muted">يقرأ المجلدات المضافة ويقترح لكل مؤشر أقوى الشواهد بحسب المرحلة، ثم تراجعينها وتعتمدينها.</p>
+        
         <RunAll roots={(roots ?? []).filter((r) => r.is_active).map((r) => ({ id: r.id, name: r.folder_name ?? r.folder_id }))} />
       </Card>
       <Card title="💬 قنوات التواصل: تلجرام وواتساب" className="mb-6">
-        <p className="mb-3 text-sm text-muted">تُقرأ منشورات القناة ورسائل المحادثة وصورها ومرفقاتها منذ بداية العام 1448، وتُعامل كبقية الشواهد. أرقام الجوالات تُحذف من النص.</p>
+        
         {socials?.length ? (
           <ul className="mb-4 divide-y divide-line text-sm">
             {socials.map((s) => (

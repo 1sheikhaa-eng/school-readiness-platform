@@ -7,6 +7,7 @@ import { hasAnyScope, MANAGERS, requireUser } from "@/lib/auth";
 import { EVIDENCE_CLASS_LABELS } from "@/lib/labels";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { VisionAlignment } from "@/components/vision";
+import { fetchAll } from "@/lib/data/fetch-all";
 
 export const maxDuration = 60;
 
@@ -30,17 +31,25 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
   if (!school) return <Notice tone="warn">لم تُسند لك مدرسة.</Notice>;
 
   const { data: cycle } = await db.from("evaluation_cycles").select("id, name, framework_id, visit_date").eq("is_current", true).maybeSingle();
-  const [{ data: nodes }, { data: links }, { data: committees }, { data: records }, { data: results }] = await Promise.all([
-    db.from("standard_nodes").select("id, parent_id, level, official_code, official_text, sort_order").eq("framework_id", cycle?.framework_id ?? "").order("sort_order"),
-    db.from("evidence_links").select("id, node_id, classification, proves, document:documents(id, name, mime_type)").eq("school_id", school.id).eq("status", "approved").eq("needs_rereview", false),
-    db.from("committees").select("id, name, kind, purpose, chair_title, secretary_title, formation_ref, plan_ref, members:committee_members(full_name, title, member_role), meetings:committee_meetings(id, held_on, status, decisions:meeting_decisions(status))").eq("school_id", school.id).eq("is_active", true).order("name"),
+  type L = { id: string; node_id: string; classification: string; document: unknown };
+  const approved = () => db.from("evidence_links").select("id", { count: "exact", head: true }).eq("school_id", school.id).eq("status", "approved").eq("needs_rereview", false);
+  const [{ data: nodes }, links, { data: committees }, { data: records }, { data: results }] = await Promise.all([
+    db.from("standard_nodes").select("id, parent_id, level, official_code, official_text, sort_order, verification_note").eq("framework_id", cycle?.framework_id ?? "").order("sort_order"),
+    fetchAll<L>(approved, (a, b) => db.from("evidence_links").select("id, node_id, classification, document:documents(id, name, mime_type)").eq("school_id", school.id).eq("status", "approved").eq("needs_rereview", false).order("id").range(a, b)),
+    db.from("committees").select("id, name, kind, purpose, chair_title, secretary_title, formation_ref, plan_ref, members:committee_members(full_name, title, member_role), meetings:committee_meetings(id, held_on, status, agenda, decisions:meeting_decisions(status))").eq("school_id", school.id).eq("is_active", true).order("name"),
     db.from("admin_records").select("id, folder_no, folder_title, title, status, owner_name, location_ref, document_id").eq("school_id", school.id).neq("status", "confidential").order("sort_order"),
-    db.from("official_results").select("result_text, result_value, issued_on, source_description, node_id").eq("school_id", school.id).is("node_id", null),
+    db.from("official_results").select("result_text, result_value, issued_on, source_description, node_id").eq("school_id", school.id).order("issued_on", { ascending: false, nullsFirst: false }),
   ]);
 
-  const ind = (nodes ?? []).filter((n) => n.level === "indicator");
+  // المؤشرات الخاصة بالمدارس الأهلية والعالمية لا تنطبق على المدارس الحكومية فلا تُعرض
+  const ind = (nodes ?? []).filter((n) => n.level === "indicator" && !(n.verification_note ?? "").includes("لا ينطبق"));
+  const nodeResult = new Map<string, { result_value: number | null; result_text: string }>();
+  for (const r of results ?? []) if (r.node_id && !nodeResult.has(r.node_id)) nodeResult.set(r.node_id, r);
+  const overall = (results ?? []).find((r) => !r.node_id && r.result_value != null && /التقويم الذاتي/.test(r.source_description ?? "")) ?? (results ?? []).find((r) => !r.node_id && r.result_value != null);
+  const shownCommittees = (committees ?? []).filter((c) => (c.members ?? []).length > 0 || (c.meetings ?? []).some((m: { status: string }) => m.status === "held"));
+  const shownRecords = (records ?? []).filter((r) => r.status === "present" || r.status === "needs_update");
   const byNode = new Map<string, typeof links>();
-  for (const l of links ?? []) byNode.set(l.node_id, [...(byNode.get(l.node_id) ?? []), l]);
+  for (const l of links) byNode.set(l.node_id, [...(byNode.get(l.node_id) ?? []), l]);
   const covered = ind.filter((n) => byNode.has(n.id)).length;
   const strengths = ind
     .map((n) => ({ n, ls: byNode.get(n.id) ?? [] }))
@@ -65,7 +74,6 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
 
       {isPreview && (
         <Card title="🔑 حساب المقيّم الخارجي من هيئة تقويم التعليم والتدريب" className="mb-6">
-          <p className="mb-3 text-sm text-muted">تصله دعوة على بريده لتعيين كلمة المرور. يرى هذه الصفحة فقط (الشواهد المعتمدة والملف الإداري دون السري)، ولا يرى المسودات أو الملاحظات الداخلية، وتنتهي صلاحيته في التاريخ المحدد.</p>
           <ActionForm action={inviteUser} submit="إنشاء الحساب وإرسال الدعوة" className="grid gap-3 md:grid-cols-4">
             <input type="hidden" name="role" value="external_evaluator" />
             <input type="hidden" name="reason" value="زيارة التقويم الخارجي" />
@@ -77,10 +85,10 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
         </Card>
       )}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="📎 شواهد معتمدة" value={<span className="num">{links?.length ?? 0}</span>} tone="good" />
+        <Stat label="📎 شواهد معتمدة" value={<span className="num">{links.length}</span>} tone="good" />
         <Stat label="🎯 مؤشرات مدعومة بشواهد" value={<span className="num">{covered} / {ind.length}</span>} />
-        <Stat label="👥 لجان ومجالس" value={<span className="num">{committees?.length ?? 0}</span>} hint={`${meetingsHeld} اجتماعا منعقدا`} />
-        <Stat label="🏅 آخر نتيجة رسمية" value={results?.[0]?.result_text ?? "—"} hint={results?.[0]?.source_description} />
+        {shownCommittees.length > 0 && <Stat label="👥 لجان وفرق مفعّلة" value={<span className="num">{shownCommittees.length}</span>} hint={meetingsHeld ? `${meetingsHeld} اجتماعا منعقدا` : undefined} />}
+        {overall && <Stat label="🏅 نتيجة التقويم الذاتي" value={<span className="num">{Number(overall.result_value)}%</span>} hint={[overall.result_text.split(/[—\n]/)[0].trim(), overall.issued_on?.slice(0, 4)].filter(Boolean).join(" · ")} tone="good" />}
       </div>
 
       {strengths.length > 0 && (
@@ -106,11 +114,13 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                 <ul className="mt-1 space-y-2">
                   {ind.filter((i) => i.parent_id === s.id).map((i) => {
                     const ls = byNode.get(i.id) ?? [];
+                    const res = nodeResult.get(i.id);
                     return (
                       <li key={i.id} className="rounded border border-line p-2 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <b className="num">{i.official_code}</b> {i.official_text}
-                          <Badge tone={ls.length ? "good" : "neutral"}>{ls.length} شاهد</Badge>
+                          {ls.length > 0 && <Badge tone="good">{ls.length} شاهد</Badge>}
+                          {res?.result_value != null && <Badge tone={Number(res.result_value) >= 90 ? "good" : "warn"}>نتيجة التقويم الذاتي {Number(res.result_value)}%</Badge>}
                         </div>
                         {ls.length > 0 && (
                           <ul className="mt-1 grid gap-1 md:grid-cols-2">
@@ -135,9 +145,9 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
         ))}
       </Card>
 
-      <Card title="🗂️ الملف الإداري: اللجان والمجالس" className="mb-6">
+      {shownCommittees.length > 0 && <Card title="🗂️ الملف الإداري: اللجان والفرق" className="mb-6">
         <div className="grid gap-3 md:grid-cols-2">
-          {(committees ?? []).map((c) => {
+          {shownCommittees.map((c) => {
             const decisions = (c.meetings ?? []).flatMap((m: { decisions: { status: string }[] }) => m.decisions ?? []);
             return (
               <div key={c.id} className="rounded-lg border border-line p-3 text-sm">
@@ -146,9 +156,16 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                 <div className="mt-1 text-xs">
                   {(c.members ?? []).map((m: { full_name: string; title: string | null; member_role: string }) => `${m.full_name}${m.member_role === "chair" ? " (الرئيسة)" : m.member_role === "secretary" ? " (المقررة)" : ""}`).join("، ") || <span className="text-muted">—</span>}
                 </div>
-                <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                {(c.meetings ?? []).some((m: { status: string }) => m.status === "held") && (
+                  <ul className="mt-2 space-y-0.5 text-xs text-muted">
+                    {(c.meetings as { id: string; held_on: string | null; status: string; agenda?: string | null }[]).filter((m) => m.status === "held").sort((a, b) => (a.held_on ?? "").localeCompare(b.held_on ?? "")).map((m) => (
+                      <li key={m.id}>📅 <span className="num">{m.held_on}</span>{m.agenda ? ` — ${m.agenda.split(/[—:\n]/)[0].slice(0, 70)}` : ""}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
                   <Badge>{(c.meetings ?? []).filter((m: { status: string }) => m.status === "held").length} اجتماع</Badge>
-                  <Badge tone="good">{decisions.filter((d: { status: string }) => d.status === "done").length} قرار منجز من {decisions.length}</Badge>
+                  {decisions.length > 0 && <Badge tone="good">{decisions.filter((d: { status: string }) => d.status === "done").length} قرار منجز من {decisions.length}</Badge>}
                   {c.formation_ref && <a className="text-brand-700 underline" href={c.formation_ref} target="_blank" rel="noreferrer">قرار التشكيل</a>}
                   {c.plan_ref && <a className="text-brand-700 underline" href={c.plan_ref} target="_blank" rel="noreferrer">الخطة</a>}
                 </div>
@@ -156,19 +173,18 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
             );
           })}
         </div>
-      </Card>
+      </Card>}
 
-      <Card title="🗃️ سجلات المدرسة المتاحة للاطلاع">
+      {shownRecords.length > 0 && <Card title="🗃️ سجلات المدرسة المتاحة للاطلاع">
         <ul className="grid gap-1 text-sm md:grid-cols-2">
-          {(records ?? []).filter((r) => r.status === "present" || r.status === "needs_update").map((r) => (
+          {shownRecords.map((r) => (
             <li key={r.id}>
               ✅ {r.title}{r.owner_name ? <span className="text-xs text-muted"> — {r.owner_name}</span> : null}{" "}
               {r.document_id ? <a className="text-xs text-brand-700 underline" href={`/api/evidence/file/${r.document_id}`} target="_blank" rel="noreferrer">فتح</a> : r.location_ref ? <a className="text-xs text-brand-700 underline" href={r.location_ref} target="_blank" rel="noreferrer">فتح</a> : null}
             </li>
           ))}
         </ul>
-        {!(records ?? []).some((r) => r.status === "present") && <p className="text-xs text-muted">لم تُحدَّد السجلات الموجودة بعد.</p>}
-      </Card>
+      </Card>}
     </>
   );
 }

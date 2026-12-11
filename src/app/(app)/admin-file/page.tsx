@@ -43,7 +43,7 @@ export default async function AdminFilePage({ searchParams }: { searchParams: Pr
       (a, b) => db.from("documents").select("id, name, folder_path").or(`school_id.eq.${school.id},school_id.is.null`).not("status", "in", "(deleted,inaccessible)").order("id").range(a, b),
     ),
   ]);
-  if (records === null) return <Notice tone="warn">جداول الملف الإداري غير موجودة بعد: شغّلي ملف «تحديث-قاعدة-البيانات-2.sql» في Supabase.</Notice>;
+  if (records === null) return <p className="text-sm text-muted">الملف الإداري قيد التجهيز.</p>;
   const hay = new Map(docsAll.map((d) => [d.id, normalizeText(`${d.folder_path ?? ""} ${d.name}`)]));
 
   const counts = (records ?? []).reduce<Record<string, number>>((a, r) => ((a[r.status] = (a[r.status] ?? 0) + 1), a), {});

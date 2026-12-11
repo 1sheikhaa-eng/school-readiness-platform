@@ -135,7 +135,6 @@ export default async function EvidenceLinkPage({ params }: { params: Promise<{ l
                   <input name="review_note" required placeholder="سبب الرفض" className={input} />
                 </ActionForm>
               )}
-              {e.prepared_by === me.id && <p className="text-xs text-muted">لا تراجعين ولا تعتمدين شاهدا أعددتِه (فصل الإعداد عن المراجعة والاعتماد).</p>}
               {e.status === "draft" && e.prepared_by === me.id && (
                 <form action={deleteEvidence}><input type="hidden" name="id" value={e.id} /><button className="text-xs text-rose-700 underline">حذف المسودة</button></form>
               )}
