@@ -68,3 +68,5 @@ export function hasRole(u: CurrentUser, roles: Role[], schoolId?: string | null)
 export function hasAnyScope(u: CurrentUser, roles: Role[]) {
   return u.assignments.some((a) => roles.includes(a.role));
 }
+
+export const INTERNAL_ROLES: Role[] = [...REVIEWERS, "team_member", "teacher", "advisor"];
