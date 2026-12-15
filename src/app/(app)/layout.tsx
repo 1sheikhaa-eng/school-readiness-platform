@@ -11,6 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const items: { href: string; label: string; icon: string; show: boolean }[] = [
     { href: "/dashboard", label: "لوحة القيادة", icon: "📊", show: hasAnyScope(user, [...REVIEWERS, "advisor"]) },
+    { href: "/action", label: "محلل النواقص والإنجاز", icon: "🛠️", show: hasAnyScope(user, REVIEWERS) },
     { href: "/followup", label: "النواقص حسب الجهة", icon: "📣", show: hasAnyScope(user, REVIEWERS) },
     { href: "/review", label: "مراجعة الشواهد واعتمادها", icon: "✅", show: hasAnyScope(user, REVIEWERS) },
     { href: "/indicators", label: "المؤشرات وبطاقات التحكيم", icon: "🎯", show: hasAnyScope(user, INTERNAL) },

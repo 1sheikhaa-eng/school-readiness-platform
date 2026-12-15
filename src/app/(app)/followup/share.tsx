@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 
-export function ShareMessage({ text }: { text: string }) {
+export function ShareMessage({ text, phone }: { text: string; phone?: string }) {
+  const wa = phone ? phone.replace(/\D/g, "").replace(/^0(?=5)/, "966") : "";
   const [done, setDone] = useState(false);
   return (
     <div>
@@ -14,7 +15,7 @@ export function ShareMessage({ text }: { text: string }) {
         >
           {done ? "✓ تم النسخ" : "📋 نسخ الرسالة"}
         </button>
-        <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
+        <a href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
           💬 إرسال عبر واتساب
         </a>
       </div>
