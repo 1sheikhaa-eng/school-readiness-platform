@@ -3,6 +3,22 @@ import { Badge, btn, btnGhost, Card, Empty, Field, input, Notice, PageHeader } f
 import { hasRole, MANAGERS, requireUser } from "@/lib/auth";
 import { DOC_STATUS_LABELS } from "@/lib/labels";
 import { supabaseServer } from "@/lib/supabase/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { driveForRefreshToken } from "@/lib/drive/google";
+
+/** فحص حي: هل ما زال ربط Google صالحا؟ (رموز تطبيقات Google في وضع الاختبار تنتهي بعد 7 أيام) */
+async function connectionHealth(ids: string[]) {
+  const out = new Map<string, string | null>();
+  if (!ids.length) return out;
+  try {
+    const { data } = await supabaseAdmin().from("drive_connections").select("id, refresh_token_enc").in("id", ids);
+    await Promise.all((data ?? []).map(async (c) => {
+      try { await driveForRefreshToken(c.refresh_token_enc).about.get({ fields: "user(emailAddress)" }); out.set(c.id, null); }
+      catch (e) { out.set(c.id, /invalid_grant|invalid_token/i.test(String((e as Error)?.message ?? e)) ? "expired" : "error"); }
+    }));
+  } catch { /* لا يمنع عرض الصفحة */ }
+  return out;
+}
 import { addRoot, addSocial, revokeConnection, syncNow } from "./actions";
 import { RunAll } from "./run-all";
 
@@ -22,10 +38,17 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
   ]);
   const counts = (docs ?? []).reduce<Record<string, number>>((a, d) => ((a[d.status] = (a[d.status] ?? 0) + 1), a), {});
   const active = (conns ?? []).filter((c) => !c.revoked_at);
+  const health = await connectionHealth(active.map((c) => c.id));
+  const broken = active.filter((c) => health.get(c.id));
   return (
     <>
       <PageHeader title="ربط مستودعات الشواهد في Google Drive" subtitle="قراءة فقط من المجلدات المعتمدة." />
       {msg && <div className="mb-4"><Notice>{msg}</Notice></div>}
+      {broken.length > 0 && (
+        <div className="mb-4"><Notice tone="bad">
+          انتهى ربط Google Drive{broken.length > 1 ? " لبعض الحسابات" : ""}، ولذلك لا تفتح الشواهد ولا تعمل المزامنة. اضغطي <a href="/api/drive/connect" className="font-semibold underline">«ربط حساب Google»</a> بالحساب نفسه وتعود كل الروابط فورا.
+        </Notice></div>
+      )}
       <Card title="الشواهد: تشغيل كامل بضغطة واحدة" className="mb-6">
         
         <RunAll roots={(roots ?? []).filter((r) => r.is_active).map((r) => ({ id: r.id, name: r.folder_name ?? r.folder_id }))} />
@@ -56,6 +79,7 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
               {conns.map((c) => (
                 <li key={c.id} className="flex items-center justify-between py-2">
                   <span dir="ltr">{c.google_email}</span>
+                  {!c.revoked_at && health.get(c.id) && <Badge tone="bad">{health.get(c.id) === "expired" ? "انتهى الربط" : "تعذر الاتصال"}</Badge>}
                   {c.revoked_at ? <Badge>ملغى</Badge> : (
                     <form action={revokeConnection}><input type="hidden" name="id" value={c.id} /><button className="text-xs text-rose-700 underline">إلغاء الربط</button></form>
                   )}

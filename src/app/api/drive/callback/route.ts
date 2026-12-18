@@ -34,18 +34,23 @@ export async function GET(req: NextRequest) {
       });
       email = ticket.getPayload()?.email ?? "";
     }
-    const { error } = await supabaseAdmin()
-      .from("drive_connections")
-      .insert({
-        owner_id: me.id,
-        google_email: email,
-        refresh_token_enc: encryptSecret(tokens.refresh_token),
-        scopes: tokens.scope ?? "",
-      });
+    // إعادة الربط بالحساب نفسه تجدد الرمز في الربط القائم، فتبقى المجلدات والملفات مرتبطة به
+    const admin = supabaseAdmin();
+    const { data: existing } = email
+      ? await admin.from("drive_connections").select("id").eq("google_email", email).is("revoked_at", null).order("created_at").limit(1).maybeSingle()
+      : { data: null };
+    const { error } = existing
+      ? await admin.from("drive_connections").update({ refresh_token_enc: encryptSecret(tokens.refresh_token), scopes: tokens.scope ?? "" }).eq("id", existing.id)
+      : await admin.from("drive_connections").insert({
+          owner_id: me.id,
+          google_email: email,
+          refresh_token_enc: encryptSecret(tokens.refresh_token),
+          scopes: tokens.scope ?? "",
+        });
     const res = back(
       error
         ? `تعذر حفظ الربط: ${error.message}`
-        : `تم ربط ${email} بصلاحية قراءة فقط`,
+        : existing ? `جُدّد ربط ${email}، وعادت الشواهد والمزامنة للعمل` : `تم ربط ${email} بصلاحية قراءة فقط`,
     );
     res.cookies.delete("drive_oauth_state");
     return res;
