@@ -4,6 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { Badge, btnGhost, Card, Field, input, Notice, PageHeader, pct, SchoolPicker, scoreTone, ScoreBar } from "@/components/ui";
 import { addRequirement } from "../../standards/actions";
 import { approveAssessment, createGap, saveAssessment, saveInterpretation, setOwner } from "../actions";
+import { addPaperEvidence, deletePaperEvidence, reviewPaperEvidence } from "../paper-actions";
 import { APPROVERS, hasRole, MANAGERS, requireUser, REVIEWERS } from "@/lib/auth";
 import { loadContext, pickSchool } from "@/lib/data/context";
 import { activeScoringConfig, toAssessmentInput, toEvidenceInput } from "@/lib/data/indicators";
@@ -57,13 +58,15 @@ export default async function IndicatorCard({ params, searchParams }: { params: 
   const standard = parents?.find((p) => p.id === node.parent_id);
   const domain = parents?.find((p) => p.id === standard?.parent_id);
 
-  const [{ data: reqs }, { data: ev }, { data: assessment }, { data: gaps }, { data: owner }, { data: people }] = await Promise.all([
+  const [{ data: reqs }, { data: ev }, { data: assessment }, { data: gaps }, { data: owner }, { data: people }, { data: paper }] = await Promise.all([
     db.from("indicator_requirements").select("*").eq("node_id", nodeId).order("sort_order"),
     db.from("evidence_links").select("*, version:document_versions(extraction_confidence), document:documents(name, current_version_id)").eq("node_id", nodeId).eq("school_id", school.id),
     cycle ? db.from("assessments").select("*").eq("node_id", nodeId).eq("school_id", school.id).eq("cycle_id", cycle.id).is("stage_id", null).maybeSingle() : Promise.resolve({ data: null }),
     db.from("gaps").select("*").eq("node_id", nodeId).eq("school_id", school.id).order("created_at", { ascending: false }),
     db.from("indicator_owners").select("user_id").eq("node_id", nodeId).eq("school_id", school.id).maybeSingle(),
     db.from("profiles").select("id, full_name, email").eq("is_active", true).order("full_name"),
+    // قد لا يكون جدول الشواهد الورقية موجودا قبل تشغيل التحديث 8؛ عندها تُعرض قائمة فارغة
+    db.from("paper_evidence").select("id, title, location, owner_name, contents, status, review_note, approved_at").eq("node_id", nodeId).eq("school_id", school.id).order("created_at"),
   ]);
   const cfg = await activeScoringConfig(db);
   const openCrit = (gaps ?? []).filter((g) => g.severity >= 4 && ["open", "in_progress"].includes(g.status)).length;
@@ -183,6 +186,52 @@ export default async function IndicatorCard({ params, searchParams }: { params: 
               })}
             </ul>
           ) : <p className="text-sm text-muted">لا توجد شواهد مرتبطة بعد.</p>}
+        </Card>
+
+        <Card title={`📁 الشواهد الورقية (${paper?.length ?? 0})`} className="xl:col-span-2" aside={<a href={`/api/generate?kind=paper_index&school=${school.id}`} className="text-sm text-brand-700 underline">فهرس الملفات الورقية للطباعة</a>}>
+          <p className="mb-3 text-xs text-muted">إذا كان الشاهد ملفا أو مجلدا ورقيا في المدرسة سجّليه هنا مع مكانه. لا يظهر للمقيّم الخارجي إلا بعد اعتماد القائدة أو مسؤولة الجودة، ويظهر له مكان الملف ليطلبه أثناء الزيارة.</p>
+          {paper?.length ? (
+            <ul className="mb-4 divide-y divide-line text-sm">
+              {paper.map((pe) => (
+                <li key={pe.id} className="py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{pe.title}</span>
+                    <Badge tone={pe.status === "approved" ? "good" : pe.status === "rejected" ? "bad" : "warn"}>{pe.status === "approved" ? "معتمد" : pe.status === "rejected" ? "مرفوض" : "بانتظار الاعتماد"}</Badge>
+                    <a href={`/api/generate?kind=paper&id=${pe.id}&school=${school.id}`} className="text-xs text-brand-700 underline">غلاف الملف للطباعة</a>
+                  </div>
+                  <div className="text-xs text-muted">📍 {pe.location}{pe.owner_name ? ` · المسؤولة: ${pe.owner_name}` : ""}</div>
+                  {pe.contents && <p className="text-xs">{pe.contents}</p>}
+                  {pe.review_note && <p className="text-xs text-rose-700">ملاحظة المراجعة: {pe.review_note}</p>}
+                  <div className="mt-1 flex flex-wrap items-start gap-3">
+                    {hasRole(me, APPROVERS, school.id) && (
+                      <ActionForm action={reviewPaperEvidence} submit="حفظ القرار" submitClass={btnGhost} className="flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="id" value={pe.id} /><input type="hidden" name="node_id" value={node.id} />
+                        <div className="w-40"><select name="status" defaultValue={pe.status === "pending" ? "approved" : pe.status} className={input}><option value="approved">اعتماد</option><option value="rejected">رفض</option><option value="pending">إعادة للمراجعة</option></select></div>
+                        <div className="w-56"><input name="review_note" placeholder="ملاحظة (إلزامية عند الرفض)" defaultValue={pe.review_note ?? ""} className={input} /></div>
+                      </ActionForm>
+                    )}
+                    {canAssess && (
+                      <ActionForm action={deletePaperEvidence} submit="حذف" submitClass="text-xs text-rose-700 underline">
+                        <input type="hidden" name="id" value={pe.id} /><input type="hidden" name="node_id" value={node.id} />
+                      </ActionForm>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mb-3 text-sm text-muted">لا توجد شواهد ورقية مسجلة لهذا المؤشر.</p>}
+          {canAssess && (
+            <details>
+              <summary className="cursor-pointer text-sm text-brand-700">إضافة شاهد ورقي</summary>
+              <ActionForm action={addPaperEvidence} submit="تسجيل الشاهد الورقي" className="mt-3 grid gap-3 md:grid-cols-2">
+                <input type="hidden" name="node_id" value={node.id} /><input type="hidden" name="school_id" value={school.id} />
+                <Field label="اسم الملف أو المجلد"><input name="title" required placeholder="مثال: ملف خطة التوجيه الطلابي 1448" className={input} /></Field>
+                <Field label="مكانه في المدرسة"><input name="location" required placeholder="مثال: مكتب الموجهة — الخزانة 2 — الرف الأول" className={input} /></Field>
+                <Field label="المسؤولة عنه"><input name="owner_name" className={input} /></Field>
+                <Field label="محتوياته باختصار" hint="سطر لكل محتوى؛ تظهر في غلاف الملف كقائمة تحقق"><textarea name="contents" rows={3} className={input} /></Field>
+              </ActionForm>
+            </details>
+          )}
         </Card>
 
         <Card title="الحكم على المؤشر" className="xl:col-span-2">

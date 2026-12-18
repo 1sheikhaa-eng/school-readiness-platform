@@ -2,7 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { inviteUser } from "../settings/actions";
-import { Badge, Card, Field, input, Notice, PageHeader, Stat } from "@/components/ui";
+import { addPortfolioLink, deletePortfolioLink, updatePortfolioLink } from "./portfolio-actions";
+import { Badge, btnGhost, Card, Field, input, Notice, PageHeader, Stat } from "@/components/ui";
 import { hasAnyScope, MANAGERS, requireUser } from "@/lib/auth";
 import { EVIDENCE_CLASS_LABELS } from "@/lib/labels";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -11,6 +12,11 @@ import { fetchAll } from "@/lib/data/fetch-all";
 import { improvementFor } from "@/lib/followup/improvement";
 
 export const maxDuration = 60;
+
+/** أقسام مقترحة لروابط ملفات الإنجاز؛ يمكن كتابة أي قسم آخر */
+const SECTION_SUGGESTIONS = ["السيرة الذاتية", "ملفات إنجاز الطالبات", "ملفات إنجاز المعلمات", "الملفات الإدارية", "نماذج جاهزة"];
+type PLink = { id: string; section: string; title: string; url: string; description: string | null; sort_order: number; show_to_evaluator: boolean };
+type Paper = { id: string; node_id: string; title: string; location: string; owner_name: string | null };
 
 type Meeting = { id: string; held_on: string | null; status: string; place: string | null; agenda: string | null; discussion: string | null; recommendations: string | null; attendees: string[]; decisions: { decision: string; owner_name: string | null; status: string }[] };
 
@@ -36,13 +42,20 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
   const { data: cycle } = await db.from("evaluation_cycles").select("id, name, framework_id, visit_date").eq("is_current", true).maybeSingle();
   type L = { id: string; node_id: string; classification: string; document: unknown };
   const approved = () => db.from("evidence_links").select("id", { count: "exact", head: true }).eq("school_id", school.id).eq("status", "approved").eq("needs_rereview", false);
-  const [{ data: nodes }, links, { data: committees }, { data: records }, { data: results }] = await Promise.all([
+  const [{ data: nodes }, links, { data: committees }, { data: records }, { data: results }, { data: paperRows }, { data: linkRows }] = await Promise.all([
     db.from("standard_nodes").select("id, parent_id, level, official_code, official_text, sort_order, verification_note").eq("framework_id", cycle?.framework_id ?? "").order("sort_order"),
     fetchAll<L>(approved, (a, b) => db.from("evidence_links").select("id, node_id, classification, document:documents(id, name, mime_type)").eq("school_id", school.id).eq("status", "approved").eq("needs_rereview", false).order("id").range(a, b)),
     db.from("committees").select("id, name, kind, purpose, chair_title, secretary_title, formation_ref, plan_ref, members:committee_members(full_name, title, member_role), meetings:committee_meetings(id, held_on, status, place, agenda, discussion, recommendations, attendees, decisions:meeting_decisions(decision, owner_name, status))").eq("school_id", school.id).eq("is_active", true).order("name"),
     db.from("admin_records").select("id, folder_no, folder_title, title, status, owner_name, location_ref, document_id, components").eq("school_id", school.id).neq("status", "confidential").order("sort_order"),
     db.from("official_results").select("result_text, result_value, issued_on, source_description, node_id").eq("school_id", school.id).order("issued_on", { ascending: false, nullsFirst: false }),
+    // الشواهد الورقية المعتمدة وحدها، وروابط ملفات الإنجاز (قبل تشغيل التحديث 8 تعود فارغة)
+    db.from("paper_evidence").select("id, node_id, title, location, owner_name").eq("school_id", school.id).eq("status", "approved").order("created_at"),
+    db.from("portfolio_links").select("id, section, title, url, description, sort_order, show_to_evaluator").eq("school_id", school.id).order("sort_order").order("created_at"),
   ]);
+  const paperByNode = new Map<string, Paper[]>();
+  for (const p of (paperRows ?? []) as Paper[]) paperByNode.set(p.node_id, [...(paperByNode.get(p.node_id) ?? []), p]);
+  const portfolio = ((linkRows ?? []) as PLink[]).filter((l) => isPreview || l.show_to_evaluator);
+  const sections = [...new Set(portfolio.map((l) => l.section))];
 
   // المؤشرات الخاصة بالمدارس الأهلية والعالمية لا تنطبق على المدارس الحكومية فلا تُعرض
   const ind = (nodes ?? []).filter((n) => n.level === "indicator" && !(n.verification_note ?? "").includes("لا ينطبق"));
@@ -51,7 +64,7 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
   const shownRecords = (records ?? []).filter((r) => r.status === "present" || r.status === "needs_update");
   const byNode = new Map<string, typeof links>();
   for (const l of links) byNode.set(l.node_id, [...(byNode.get(l.node_id) ?? []), l]);
-  const covered = ind.filter((n) => byNode.has(n.id)).length;
+  const covered = ind.filter((n) => byNode.has(n.id) || paperByNode.has(n.id)).length;
   const strengths = ind
     .map((n) => ({ n, ls: byNode.get(n.id) ?? [] }))
     .filter((x) => x.ls.length >= 2 && x.ls.some((l) => l.classification === "primary_strong"))
@@ -115,12 +128,14 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                 <ul className="mt-1 space-y-2">
                   {ind.filter((i) => i.parent_id === s.id).map((i) => {
                     const ls = byNode.get(i.id) ?? [];
-                    const plan = ls.length ? [] : improvementFor(school.name_ar, i.official_code);
+                    const pp = paperByNode.get(i.id) ?? [];
+                    const plan = ls.length || pp.length ? [] : improvementFor(school.name_ar, i.official_code);
                     return (
                       <li key={i.id} className="rounded border border-line p-2 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <b className="num">{i.official_code}</b> {i.official_text}
                           {ls.length > 0 && <Badge tone="good">{ls.length} شاهد</Badge>}
+                          {pp.length > 0 && <Badge tone="info">{pp.length} ملف ورقي</Badge>}
                           {plan.length > 0 && <Badge tone="info">ضمن خطة التحسين 1448</Badge>}
                         </div>
                         {plan.length > 0 && (
@@ -141,6 +156,11 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                             })}
                           </ul>
                         )}
+                        {pp.length > 0 && (
+                          <ul className="mt-1 grid gap-1 md:grid-cols-2">
+                            {pp.map((p) => <li key={p.id} className="text-xs">📁 <b>{p.title}</b> <span className="text-muted">— شاهد ورقي في: {p.location}{p.owner_name ? ` (المسؤولة: ${p.owner_name})` : ""}</span></li>)}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}
@@ -150,6 +170,59 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
           </details>
         ))}
       </Card>
+
+      {(portfolio.length > 0 || isPreview) && (
+        <Card title="📂 ملفات الإنجاز والنماذج الجاهزة" className="mb-6">
+          {sections.length ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {sections.map((sec) => (
+                <div key={sec} className="rounded-lg border border-line p-3">
+                  <div className="mb-2 font-semibold text-brand-900">{sec}</div>
+                  <ul className="space-y-2 text-sm">
+                    {portfolio.filter((l) => l.section === sec).map((l) => (
+                      <li key={l.id}>
+                        <a href={l.url} target="_blank" rel="noreferrer" className="font-medium text-brand-700 underline">{l.title} ↗</a>
+                        {!l.show_to_evaluator && <Badge tone="warn">مخفي عن المقيّم</Badge>}
+                        {l.description && <p className="text-xs text-muted">{l.description}</p>}
+                        {isPreview && (
+                          <details className="mt-1">
+                            <summary className="cursor-pointer text-xs text-brand-700">تعديل أو حذف</summary>
+                            <ActionForm action={updatePortfolioLink} submit="حفظ" submitClass={btnGhost} className="mt-2 grid gap-2 sm:grid-cols-2">
+                              <input type="hidden" name="id" value={l.id} />
+                              <Field label="القسم"><input name="section" list="portfolio-sections" required defaultValue={l.section} className={input} /></Field>
+                              <Field label="التسمية"><input name="title" required defaultValue={l.title} className={input} /></Field>
+                              <Field label="الرابط"><input name="url" type="url" required dir="ltr" defaultValue={l.url} className={input} /></Field>
+                              <Field label="الترتيب"><input name="sort_order" type="number" defaultValue={l.sort_order} className={input} /></Field>
+                              <Field label="وصف مختصر"><input name="description" defaultValue={l.description ?? ""} className={input} /></Field>
+                              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="show_to_evaluator" defaultChecked={l.show_to_evaluator} /> يظهر للمقيّم</label>
+                            </ActionForm>
+                            <ActionForm action={deletePortfolioLink} submit="حذف الرابط" submitClass="text-xs text-rose-700 underline"><input type="hidden" name="id" value={l.id} /></ActionForm>
+                          </details>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : <p className="text-sm text-muted">لم تُضف روابط بعد.</p>}
+          {isPreview && (
+            <details className="mt-4 border-t border-line pt-4" open={!sections.length}>
+              <summary className="cursor-pointer text-sm font-medium text-brand-700">＋ إضافة رابط (بأي عدد وتسمية)</summary>
+              <ActionForm action={addPortfolioLink} submit="إضافة الرابط" className="mt-3 grid gap-3 md:grid-cols-3">
+                <input type="hidden" name="school_id" value={school.id} />
+                <Field label="القسم" hint="اختاري من المقترحات أو اكتبي قسما جديدا"><input name="section" list="portfolio-sections" required className={input} /></Field>
+                <Field label="التسمية التي تظهر"><input name="title" required placeholder="مثال: ملف إنجاز الطالبة المتميزة" className={input} /></Field>
+                <Field label="الرابط"><input name="url" type="url" required dir="ltr" placeholder="https://" className={input} /></Field>
+                <Field label="وصف مختصر (اختياري)"><input name="description" className={input} /></Field>
+                <Field label="الترتيب" hint="الأصغر يظهر أولا"><input name="sort_order" type="number" defaultValue={0} className={input} /></Field>
+                <label className="flex items-center gap-2 self-center text-sm"><input type="checkbox" name="show_to_evaluator" defaultChecked /> يظهر للمقيّم الخارجي</label>
+              </ActionForm>
+              <datalist id="portfolio-sections">{[...new Set([...SECTION_SUGGESTIONS, ...sections])].map((x) => <option key={x} value={x} />)}</datalist>
+            </details>
+          )}
+        </Card>
+      )}
 
       {shownCommittees.length > 0 && <div id="committees" className="scroll-mt-6"><Card title="🗂️ الملف الإداري: اللجان والفرق" className="mb-6">
         <div className="grid gap-3 md:grid-cols-2">
