@@ -8,12 +8,13 @@ import { buildPlan, PLAN_SPECS } from "@/lib/action/plans";
 import { buildEvidenceIndex, buildFormReport } from "@/lib/action/reports";
 import { PARTIES } from "@/lib/followup/parties";
 import { appBaseUrl } from "@/lib/base-url";
+import { buildBlankForm, buildPaperCover, buildPaperIndex, type PaperItem } from "@/lib/paper/docs";
 
 export const maxDuration = 60;
 
 const VERDICT: Record<string, string> = { strong: "قوي", weak: "ضعيف", pending: "بانتظار الاعتماد", rejected: "مرفوض" };
 
-/** يولد وثيقة Word: خطة (plan)، أو تقرير نموذج مقبول (report)، أو فهرس شواهد جهة (index) */
+/** يولد وثيقة Word: خطة (plan)، تقرير نموذج مقبول (report)، فهرس شواهد جهة (index)، غلاف ملف ورقي (paper)، فهرس الملفات الورقية (paper_index)، أو نموذج ورقي فارغ (blank) */
 export async function GET(req: NextRequest) {
   const me = await getCurrentUser();
   if (!me || !hasAnyScope(me, INTERNAL_ROLES)) return new NextResponse("غير مصرح", { status: 401 });
@@ -54,6 +55,23 @@ export async function GET(req: NextRequest) {
     const { analyses } = await analyzeSchool(db, school, cycle.framework_id, cycle.id);
     const list = party ? analyses.filter((a) => party.codes.includes(a.code)) : analyses;
     model = buildEvidenceIndex(party?.name ?? "كل المؤشرات", school.name_ar, list, (id) => `${appBaseUrl()}/evidence/${id}`);
+  } else if (kind === "paper" || kind === "paper_index") {
+    const year = await loadYear(db, cycle.id);
+    let pq = db.from("paper_evidence").select("title, location, owner_name, contents, status, approved_at, node:standard_nodes(official_code, official_text)").eq("school_id", school.id);
+    if (kind === "paper") pq = pq.eq("id", q.get("id") ?? "");
+    const { data, error } = await pq;
+    if (error) return new NextResponse("شغّلي ملف تحديث قاعدة البيانات 8 في Supabase أولا", { status: 404 });
+    const list: PaperItem[] = (data ?? []).map((r) => {
+      const n = r.node as unknown as { official_code: string | null; official_text: string } | null;
+      return { ...(r as unknown as PaperItem), code: n?.official_code ?? "", indicator: n?.official_text ?? "" };
+    });
+    if (kind === "paper") {
+      if (!list[0]) return new NextResponse("الشاهد غير موجود", { status: 404 });
+      model = buildPaperCover(list[0], school.name_ar, year.label);
+    } else model = buildPaperIndex(list, school.name_ar, year.label);
+  } else if (kind === "blank") {
+    const year = await loadYear(db, cycle.id);
+    model = buildBlankForm(q.get("form") ?? "", school.name_ar, year.label);
   }
   if (!model) return new NextResponse("طلب غير صحيح", { status: 400 });
 

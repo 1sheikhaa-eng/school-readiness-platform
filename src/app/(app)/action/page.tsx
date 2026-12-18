@@ -5,6 +5,7 @@ import { loadContext, pickSchool } from "@/lib/data/context";
 import { LEVELS, type IndicatorAnalysis, type Level } from "@/lib/action/analyze";
 import { analyzeSchool } from "@/lib/action/load";
 import { PLAN_SPECS } from "@/lib/action/plans";
+import { FORM_TEMPLATES } from "@/lib/action/forms";
 import { PARTIES } from "@/lib/followup/parties";
 import { AssignBox } from "./assign-box";
 
@@ -55,6 +56,16 @@ export default async function ActionPage({ searchParams }: { searchParams: Promi
         <Stat label="شواهد مرفوضة" value={rejected} tone="bad" icon="⛔" hint="مكررة أو قديمة أو عامة منسوخة" />
         <Stat label="بانتظار اعتمادك" value={pending} tone="neutral" icon="⏳" href="/review" />
       </div>
+
+      <Card title="🖨️ نماذج ورقية للطباعة" className="mb-6">
+        <p className="mb-3 text-sm text-muted">لمن تفضل التعبئة باليد، أو إذا اعتمدتِ الملف الورقي شاهدا. كل نموذج بشعار المدرسة وديباجتها. سجّلي الملف الورقي في بطاقة المؤشر (قسم «الشواهد الورقية») ليظهر مكانه للمقيّم بعد اعتماده.</p>
+        <div className="flex flex-wrap gap-2">
+          {Object.values(FORM_TEMPLATES).map((t) => (
+            <a key={t.key} href={`/api/generate?kind=blank&form=${t.key}&school=${school.id}`} className={btnGhost}>{t.title}</a>
+          ))}
+          <a href={`/api/generate?kind=paper_index&school=${school.id}`} className={btnGhost}>فهرس الملفات الورقية</a>
+        </div>
+      </Card>
 
       <Card title="📄 خطط تُنشأ تلقائيا من بيانات مدرستنا" className="mb-6">
         <p className="mb-4 text-sm leading-7 text-muted">الخطة لا تُنسخ من الوزارة: تبدأ من أرقام مدرستنا (نموذج بيانات قصير تعبئه المسؤولة)، ثم تختار المنصة البرامج التي يحتاجها هذا الواقع، وتحسب المستهدفات منه، وتوزعها على أشهر العام، وتسند كل برنامج لعضوة فعلية في اللجنة.</p>

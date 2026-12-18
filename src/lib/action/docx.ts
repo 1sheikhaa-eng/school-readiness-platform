@@ -1,5 +1,5 @@
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Packer, PageBreak, PageNumber, PageOrientation,
+  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, ImageRun, Packer, PageBreak, PageNumber, PageOrientation,
   Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType,
 } from "docx";
 import { defaultLetterhead, type Block, type DocModel } from "./doc-model";
@@ -20,6 +20,10 @@ const allBorders = { top: line, bottom: line, left: line, right: line };
 const noBorders = { top: none, bottom: none, left: none, right: none };
 const fill = (c: string) => ({ type: ShadingType.CLEAR, color: "auto", fill: c });
 
+/** رابط قابل للنقر داخل خلية جدول (مثل رابط الشاهد في Drive) */
+const link = (url: string) =>
+  new Paragraph({ bidirectional: true, alignment: AlignmentType.RIGHT, spacing: { after: 30 }, children: [new ExternalHyperlink({ link: url, children: [new TextRun({ text: "فتح الشاهد ↗", style: "Hyperlink", rightToLeft: true, font: { name: FONT, hint: "cs" }, size: 21, sizeComplexScript: 21, color: "0563C1", underline: {} })] })] });
+
 let W = 10206; // عرض منطقة الكتابة بوحدة DXA، يُضبط حسب اتجاه الصفحة
 const dxa = (pct: number) => Math.round((W * pct) / 100);
 
@@ -33,7 +37,7 @@ function table(head: string[], rows: string[][], widths?: number[]) {
       shading: header ? fill("E6F0EE") : undefined,
       borders: allBorders,
       verticalAlign: VerticalAlign.CENTER,
-      children: (t || " ").split("\n").map((l) => para(l, { bold: header, size: 21, after: 30 })),
+      children: (t || " ").split("\n").map((l) => (/^https?:\/\/\S+$/.test(l) && !header ? link(l) : para(l, { bold: header, size: 21, after: 30 }))),
     });
   return new Table({
     width: { size: W, type: WidthType.DXA },

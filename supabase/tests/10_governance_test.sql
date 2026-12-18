@@ -279,4 +279,42 @@ do $$ begin
   raise notice 'PASS 9: لا يدخل بند رسمي دون صفحة ولا وزن دون مرجع';
 end $$;
 
+-- ---------- 10) الشاهد الورقي: المراجِعة تضيفه، والاعتماد للمعتمِدات فقط ----------
+\o /dev/null
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000a3');
+\o
+set role authenticated;
+do $$ begin
+  insert into paper_evidence(id,school_id,node_id,title,location)
+   values ('00000000-0000-0000-0000-0000000000e9','00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000091','ملف ورقي','مكتب الوكيلة');
+  begin
+    update paper_evidence set status='approved' where id='00000000-0000-0000-0000-0000000000e9';
+    raise exception 'FAIL reviewer approved paper evidence';
+  exception when raise_exception then
+    if sqlerrm like 'FAIL%' then raise; end if;
+  end;
+  begin
+    insert into portfolio_links(school_id,section,title,url) values ('00000000-0000-0000-0000-00000000000a','ملفات','رابط','https://x.test');
+    raise exception 'FAIL reviewer added portfolio link';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+\o /dev/null
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1');
+\o
+set role authenticated;
+do $$ declare st text; appr uuid; begin
+  update paper_evidence set status='approved' where id='00000000-0000-0000-0000-0000000000e9';
+  select status, approved_by into st, appr from paper_evidence where id='00000000-0000-0000-0000-0000000000e9';
+  if st <> 'approved' or appr is null then raise exception 'FAIL lead could not approve'; end if;
+  insert into portfolio_links(school_id,section,title,url) values ('00000000-0000-0000-0000-00000000000a','ملفات إنجاز المعلمات','سيرة','https://x.test');
+  begin
+    insert into portfolio_links(school_id,section,title,url) values ('00000000-0000-0000-0000-00000000000a','ملفات','رابط','http://x.test');
+    raise exception 'FAIL non-https link';
+  exception when check_violation then null; end;
+  raise notice 'PASS 10: الشاهد الورقي يعتمده المعتمِد فقط، وروابط الإنجاز للمعتمِدات وبـ https';
+end $$;
+reset role;
+
 \echo 'ALL DB GOVERNANCE TESTS PASSED'
