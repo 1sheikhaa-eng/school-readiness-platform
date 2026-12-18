@@ -66,7 +66,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ docI
         "x-robots-tag": "noindex",
       },
     });
-  } catch {
-    return new NextResponse("تعذر جلب الملف من Drive", { status: 502 });
+  } catch (err) {
+    const expired = /invalid_grant|invalid_token|unauthorized_client/i.test(String((err as { message?: string })?.message ?? err));
+    console.error("evidence file fetch failed", docId, expired ? "token expired" : err);
+    return fileUnavailable(doc.name as string, (doc.web_view_link as string | null) ?? null, expired, !hasAnyScope(me, ["external_evaluator"]));
   }
+}
+
+/** صفحة واضحة بدل الصفحة البيضاء حين يتعذر جلب الملف */
+function fileUnavailable(name: string, link: string | null, expired: boolean, internal: boolean) {
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  const why = expired
+    ? internal
+      ? "انتهت صلاحية ربط المنصة بـ Google Drive، فلا تستطيع المنصة جلب الملفات. أعيدي الربط من صفحة «ربط Google Drive» في المنصة، وتعود كل الروابط للعمل."
+      : "الملف غير متاح مؤقتا، وأُبلغت إدارة المدرسة. حاول بعد قليل."
+    : "تعذر جلب الملف من Google Drive الآن. حاولي بعد قليل.";
+  const btn = link && /^https:\/\/(drive|docs)\.google\.com\//.test(link) ? `<a href="${esc(link)}" style="display:inline-block;margin-top:16px;padding:10px 18px;border-radius:10px;background:#0f5c4d;color:#fff;text-decoration:none">فتح الملف في Google Drive مباشرة</a>` : "";
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title></head>
+<body style="font-family:system-ui,'Segoe UI',Tahoma,sans-serif;background:#f6f8f7;margin:0;display:grid;place-items:center;min-height:100vh">
+<main style="max-width:520px;margin:24px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:28px;text-align:center">
+<img src="/logo.png" alt="" style="width:140px;height:auto"><h1 style="font-size:18px;color:#0f3d34">${esc(name)}</h1>
+<p style="line-height:1.9;color:#374151">${why}</p>${btn}</main></body></html>`;
+  return new NextResponse(html, { status: expired ? 503 : 502, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex" } });
 }
