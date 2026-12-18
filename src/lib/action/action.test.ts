@@ -93,5 +93,16 @@ describe("توليد الخطة", () => {
     expect(yearMonths("2026-08-23", "2027-06-24").length).toBe(11);
     const buf = await renderDocx(buildPlan(PLAN_SPECS.health_plan, data));
     expect(buf.subarray(0, 2).toString()).toBe("PK");
+    // رأس الصفحة (الديباجة والشعار) موجود في الوثيقة
+    const zip = buf.toString("latin1");
+    expect(zip).toContain("word/header1.xml");
+    expect(zip).toMatch(/word\/media\/[^"]+\.jpe?g/);
+  });
+  it("الخطة بالهيكل الجديد: أهداف ذكية ومصفوفة مؤشرات وجانت ومسؤوليات ومخاطر", () => {
+    const m = buildPlan(PLAN_SPECS.health_plan, data);
+    const heads = m.blocks.filter((b) => b.kind === "h").map((b) => (b as { text: string }).text).join("|");
+    for (const h of ["الأهداف الذكية", "مصفوفة مؤشرات الأداء", "خطة العمل التفصيلية", "المخطط الزمني", "RACI", "المخاطر"]) expect(heads).toContain(h);
+    expect(m.blocks.some((b) => b.kind === "gantt")).toBe(true);
+    expect(m.landscape).toBe(true);
   });
 });
