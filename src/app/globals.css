@@ -25,3 +25,15 @@ body { font-family: var(--font-sans); }
 :focus-visible { outline: 3px solid var(--color-brand-600); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 @media print { nav, .no-print { display: none !important; } }
+
+/* صفحة استعراض الشواهد: للقراءة فقط */
+.view-only canvas, .view-only img { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media print { .view-only { display: none !important; } }
+.doc-view { line-height: 1.9; overflow-x: auto; }
+.doc-view h1, .doc-view h2 { font-weight: 700; margin: 1rem 0 .5rem; color: var(--color-brand-900, #0f3d34); }
+.doc-view p { margin: .4rem 0; }
+.doc-view ul, .doc-view ol { padding-inline-start: 1.5rem; list-style: revert; }
+.doc-view table { border-collapse: collapse; margin: .75rem 0; font-size: .85rem; }
+.doc-view td, .doc-view th { border: 1px solid #d1d5db; padding: .3rem .5rem; vertical-align: top; }
+.doc-view img { max-width: 100%; height: auto; }
+.doc-view .sheet { overflow-x: auto; }

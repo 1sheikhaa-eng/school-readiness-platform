@@ -149,7 +149,7 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
                               const doc = l.document as unknown as { id: string; name: string; mime_type: string } | null;
                               return doc ? (
                                 <li key={l.id} className="text-xs">
-                                  {doc.mime_type.startsWith("image/") ? "🖼️" : "📄"} <a className="text-brand-700 underline" href={`/api/evidence/file/${doc.id}`} target="_blank" rel="noreferrer">{doc.name}</a>{" "}
+                                  {doc.mime_type.startsWith("image/") ? "🖼️" : "📄"} <a className="text-brand-700 underline" href={`/view/${doc.id}`} target="_blank" rel="noreferrer">{doc.name}</a>{" "}
                                   <span className="text-muted">({EVIDENCE_CLASS_LABELS[l.classification]})</span>
                                 </li>
                               ) : null;
@@ -267,7 +267,7 @@ export default async function EvaluatorPortal({ searchParams }: { searchParams: 
       {shownRecords.length > 0 && <Card title="🗃️ سجلات المدرسة المتاحة للاطلاع">
         <div className="grid gap-2 md:grid-cols-2">
           {shownRecords.map((r) => {
-            const href = r.document_id ? `/api/evidence/file/${r.document_id}` : r.location_ref ?? (/اللجان|الاجتماعات/.test(r.title) ? "#committees" : null);
+            const href = r.document_id ? `/view/${r.document_id}` : r.location_ref ?? (/اللجان|الاجتماعات/.test(r.title) ? "#committees" : null);
             return (
               <details key={r.id} className="rounded-lg border border-line px-3 py-2 text-sm">
                 <summary className="cursor-pointer font-medium">✅ {r.title}<span className="text-xs text-muted"> — {r.folder_title}</span></summary>
